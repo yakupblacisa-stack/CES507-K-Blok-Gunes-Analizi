@@ -61,8 +61,14 @@ def kml_poligonlarini_oku(dosya_yolu):
 
 # K Blok ve 5 komşu binanın gerçek sınırlarını yükle
 bina_poligonlari = kml_poligonlarini_oku("KBlok_Tum_Binalar_TAM.kml")
-
+cati_21m_poligonu = kml_poligonlarini_oku("KBlok_21m_Bakim_Alani.kml")
+cati_18m_poligonu = kml_poligonlarini_oku("KBlok_18m_Panel_Alani.kml")
+print("21 m bakım alanı:", list(cati_21m_poligonu.keys()))
+print("18 m panel alanı:", list(cati_18m_poligonu.keys()))
+cati_18m_panel_alani = cati_18m_poligonu["K Blok - 18m Panel Alanı"]
+print("18m_ALAN_KONTROL:", round(cati_18m_panel_alani.area, 2), flush=True)
 print("Yüklenen poligon sayısı:", len(bina_poligonlari))
+cati_21m_bakim_alani = cati_21m_poligonu["K Blok - 21m Bakım Alanı"]
 print("Poligon isimleri:", list(bina_poligonlari.keys()))
 
 # Bina sınırlarından zemin üzerindeki gölge alanını hesapla
@@ -387,10 +393,13 @@ with buton_col:
         use_container_width=True
     )
     # Ana analiz kademeleri
-kademe1, kademe2,kademe3 = st.tabs([
+
+kademe1, kademe2, kademe3, golge_detay,kademe4 = st.tabs([
     "☀️ 1. Kademe: Güneş Açıları",
     "📊 2. Kademe: Işınım Karşılaştırması",
-    "🌳 3. Kademe: Gölge Analizi"
+    "🌳 3. Kademe: Gölge Analizi",
+    "📉 3. Kademe: Detaylı Gölge ve Enerji Kaybı",
+    "🏢 4. Kademe: Çatı GES ve nSEB Analizi"
 ])
 
 if hesapla:
@@ -1491,7 +1500,8 @@ with kademe3:
     # K Blok'un dört çatı bölümünün gerçek sınırları
     kblok_cati_poligonlari = {
         "Ana Çatı": bina_poligonlari["ana çatı  üst"],
-        "Arka Çıkıntılar": next(poligon for ad, poligon in bina_poligonlari.items() if ad.startswith("arka plan")),
+        "Arka Çıkıntı 18m": cati_18m_panel_alani,
+        "Arka Çıkıntı 21m": cati_21m_bakim_alani,
         "Ön Alçak Kademe 1": bina_poligonlari["1 düşü ön taraf"],
         "Ön Alçak Kademe 2": bina_poligonlari["2 düşü ön taraf"]
     }
@@ -1500,7 +1510,8 @@ with kademe3:
     
     kblok_cati_yukseklikleri = {
         "Ana Çatı": 15.0,
-        "Arka Çıkıntılar": (18.0, 21.0),
+        "Arka Çıkıntı 18m": 18.0,
+        "Arka Çıkıntı 21m": 21.0,
         "Ön Alçak Kademe 1": 6.0,
         "Ön Alçak Kademe 2": 3.0
     }
@@ -1609,7 +1620,8 @@ with kademe3:
             "Çatı Bölümü": kenar["bolum"],
             "Çatı Yüksekliği (m)": {
             "Ana Çatı": 15.0,
-            "Arka Çıkıntılar": 15.0,
+            "Arka Çıkıntı 18m": 18.0,
+            "Arka Çıkıntı 21m": 21.0,
             "Ön Alçak Kademe 1": 6.0,
             "Ön Alçak Kademe 2": 3.0
         }[kenar["bolum"]],
@@ -1622,7 +1634,8 @@ with kademe3:
     st.dataframe(pd.DataFrame(dis_sinir_sonuclari), hide_index=True)
     cephe_bolum_yukseklikleri = {
         "Ana Çatı": 15.0,
-        "Arka Çıkıntılar": 15.0,
+        "Arka Çıkıntı 18m": 18.0,
+        "Arka Çıkıntı 21m": 21.0,
         "Ön Alçak Kademe 1": 6.0,
         "Ön Alçak Kademe 2": 3.0
     }
@@ -1713,30 +1726,7 @@ with kademe3:
                 ))
 
         yuzey["kontrol_noktalari"] = noktalar
-            # Ön cephe için örnek saatlik gölge kontrolü
-    ornek_saat = next(
-        (v for v in sonuclar if v["Güneş Yüksekliği (α)"] > 0),
-        None
-    )
-    print("GÖLGE KONTROL TESTİ")
-    print("Örnek saat:", ornek_saat)
-    print("Ön cephe yüzey sayısı:", len(on_cephe_yuzeyleri))
-
-    if ornek_saat is not None:
-        for yuzey in on_cephe_yuzeyleri:
-            golgeli_nokta = sum(
-                cephe_noktasi_golgede_mi(
-                    x, y, z,
-                    ornek_saat["Güneş Yüksekliği (α)"],
-                    ornek_saat["Güneş Azimut Açısı (γs)"]
-                )
-                for x, y, z in yuzey["kontrol_noktalari"]
-            )
-
-            print(
-                f"Kenar {yuzey['kenar_no']}: "
-                f"25 noktadan {golgeli_nokta} tanesi gölgede"
-            )
+          
     # 3. Kademe - Saatlik ön cephe gölge analizi
     saatlik_golge_sonuclari = []
     for veri in sonuclar:
@@ -1857,16 +1847,16 @@ with kademe3:
         )
         enerji_tablo["Kayıp (%)"] = ozet_tablo["Kayıp (%)"]
 
-    st.subheader("Gölgeli ve Gölgesiz Güneş Enerjisi Karşılaştırması (kWh/m²)")
+        st.subheader("Gölgeli ve Gölgesiz Güneş Enerjisi Karşılaştırması (kWh/m²)")
 
-    st.dataframe(
-        enerji_tablo[
-            ["Cephe Yönü", "Gölgesiz Enerji (kWh/m²)",
-             "Gölgeli Enerji (kWh/m²)", "Kayıp (%)"]
-        ].round(2),
-        hide_index=True,
-        use_container_width=True
-    )
+        st.dataframe(
+            enerji_tablo[
+                ["Cephe Yönü", "Gölgesiz Enerji (kWh/m²)",
+                "Gölgeli Enerji (kWh/m²)", "Kayıp (%)"]
+            ].round(2),
+            hide_index=True,
+            use_container_width=True
+        )
 
     # Komşu binaların metre cinsinden koordinatları
     bina_verileri[["X (m)", "Y (m)"]] = bina_verileri.apply(
@@ -2310,3 +2300,2718 @@ with kademe3:
                                     use_container_width=True,
                                     key=f"golge_{mevsim}_{i}"
                                 )
+
+# 3. Kademe - Detaylı gölge ve enerji kaybı analizi
+with golge_detay:
+    st.header("K Blok - Detaylı Gölge ve Enerji Kaybı Analizi")
+    st.info("Saatlik gölge alanları, gölge oranları ve enerji kayıpları burada hesaplanacak.")
+
+    st.subheader("KML Geometri Kontrolü")
+
+    geometri_kontrol = pd.DataFrame([
+        {
+            "KML Poligon Adı": ad,
+            "Alan (m²)": round(poligon.area, 2)
+        }
+        for ad, poligon in bina_poligonlari.items()
+    ])
+
+    st.dataframe(
+        geometri_kontrol,
+        hide_index=True,
+        use_container_width=True
+    )
+
+    # K Blok - Kendi gölgesini oluşturan bölümler
+    kendi_golge_engelleri = {
+        "Ana Çatı": {
+            "poligon": kblok_cati_poligonlari["Ana Çatı"],
+            "yukseklik": 15.0
+        },
+        "Arka Çıkıntı 18m": {
+                "poligon": kblok_cati_poligonlari["Arka Çıkıntı 18m"],
+                "yukseklik": 18.0
+            },
+        "Arka Çıkıntı 21m": {
+                "poligon": kblok_cati_poligonlari["Arka Çıkıntı 21m"],
+                "yukseklik": 21.0
+        },
+
+        "Ön Alçak Kademe 1": {
+            "poligon": kblok_cati_poligonlari["Ön Alçak Kademe 1"],
+            "yukseklik": 6.0
+        },
+        "Ön Alçak Kademe 2": {
+            "poligon": kblok_cati_poligonlari["Ön Alçak Kademe 2"],
+            "yukseklik": 3.0
+        }
+    }
+
+    # Cephe noktasının bir bina tarafından gölgelenme kontrolü
+    def nokta_golgede_mi(x, y, z, gunes_yuksekligi,
+                         gunes_azimutu, engeller):
+
+        if gunes_yuksekligi <= 0:
+            return False
+
+        # Güney referanslı azimutu kuzey referansına dönüştür
+        yon = math.radians((gunes_azimutu + 180) % 360)
+
+        baslangic = Point(x, y)
+        uzaklik = 1000.0
+
+        isin = LineString([
+            (x, y),
+            (
+                x + uzaklik * math.sin(yon),
+                y + uzaklik * math.cos(yon)
+            )
+        ])
+
+        for bilgi in engeller.values():
+            poligon = bilgi["poligon"]
+            yukseklik = bilgi["yukseklik"]
+
+            # Noktanın üzerinde bulunduğu bina bölümünü atla
+            if poligon.buffer(0.01).covers(baslangic) and yukseklik <= z:
+
+                continue
+
+            kesisim = isin.intersection(poligon)
+
+            if kesisim.is_empty:
+                continue
+
+            mesafe = baslangic.distance(kesisim)
+
+            isin_yuksekligi = (
+                z + mesafe * math.tan(
+                    math.radians(gunes_yuksekligi)
+                )
+            )
+
+            if isin_yuksekligi < yukseklik:
+                return True
+
+        return False
+    
+    # Detaylı gölge analizi - Cephe alanı kontrolü
+    cephe_alan_kontrol = []
+
+    for yuzey in on_cephe_yuzeyleri:
+        kenar_no = yuzey["kenar_no"]
+        cephe = kblok_cephe_kenarlari[kenar_no - 1]["cephe_yonu"]
+
+        cephe_alan_kontrol.append({
+            "Cephe": cephe,
+            "Kenar No": kenar_no,
+            "Yüzey Alanı (m²)": round(yuzey["alan"], 2)
+        })
+
+    st.subheader("Gölge Analizine Dahil Edilen Cepheler")
+    st.dataframe(
+        pd.DataFrame(cephe_alan_kontrol),
+        hide_index=True,
+        use_container_width=True
+    )
+
+    # 48. Adım - Mevsim seçimi
+    st.markdown("### ☀️ Mevsimsel Cephe Enerji Analizi")
+        # Mevsim butonları - geniş ve eşit aralıklı
+    st.markdown("""
+    <style>
+    .st-key-enerji_mevsim_secimi {
+        width: 100% !important;
+    }
+
+    .st-key-enerji_mevsim_secimi [data-testid="stSegmentedControl"] {
+        width: 100% !important;
+    }
+
+    .st-key-enerji_mevsim_secimi [data-baseweb="button-group"],
+    .st-key-enerji_mevsim_secimi [role="radiogroup"] {
+        display: flex !important;
+        width: 100% !important;
+        gap: 12px !important;
+    }
+
+    .st-key-enerji_mevsim_secimi [role="radio"] {
+        flex: 1 1 0 !important;
+        min-width: 140px !important;
+        min-height: 55px !important;
+        background: #17365D !important;
+        border: 2px solid #4678A8 !important;
+        border-radius: 8px !important;
+        color: white !important;
+        font-weight: 700 !important;
+    }
+
+    .st-key-enerji_mevsim_secimi [role="radio"] p {
+        color: white !important;
+        font-size: 17px !important;
+        white-space: nowrap !important;
+    }
+
+    .st-key-enerji_mevsim_secimi [role="radio"][aria-checked="true"] {
+        background: #FACC15 !important;
+        border-color: #FACC15 !important;
+    }
+
+    .st-key-enerji_mevsim_secimi [role="radio"][aria-checked="true"] p {
+        color: #111827 !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+    secilen_mevsim = st.segmented_control(
+        "Analiz edilecek mevsimi seçin",
+        options=["İlkbahar", "Yaz", "Sonbahar", "Kış"],
+        default="Yaz",
+        selection_mode="single",
+        key="enerji_mevsim_secimi"
+    )
+
+    mevsim_tarihleri = {
+        "İlkbahar": "2023-03-21",
+        "Yaz": "2023-06-21",
+        "Sonbahar": "2023-09-23",
+        "Kış": "2023-12-21"
+    }
+
+    secilen_enerji_tarihi = mevsim_tarihleri[secilen_mevsim]
+
+    st.caption(
+        f"Seçilen analiz tarihi: {secilen_enerji_tarihi}"
+    )
+
+    # 21 Haziran 2023 - K Blok kendi gölge analizi
+    kendi_golge_sonuclari = []
+
+    for veri in sonuclar:
+        if str(veri["Tarih"]) != secilen_enerji_tarihi:
+            continue
+
+        yukseklik = veri["Güneş Yüksekliği (α)"]
+        azimut = veri["Güneş Azimut Açısı (γs)"]
+
+        if yukseklik <= 0 or azimut is None:
+            continue
+
+        for yuzey in on_cephe_yuzeyleri:
+            noktalar = yuzey["kontrol_noktalari"]
+
+            golgeli = sum(
+                nokta_golgede_mi(
+                    x, y, z, yukseklik, azimut,
+                    kendi_golge_engelleri
+                )
+                for x, y, z in noktalar
+            )
+
+            kendi_golge_sonuclari.append({
+                "Saat": veri["Saat (Türkiye)"],
+                "Kenar No": yuzey["kenar_no"],
+                "Gölge Oranı (%)": round(
+                    100 * golgeli / len(noktalar), 2
+                ),
+                "Tahmini Gölgeli Alan (m²)": round(
+                    yuzey["alan"] * golgeli / len(noktalar), 2
+                )
+            })
+
+    st.subheader(f"{secilen_mevsim} - K Blok Kendi Gölgesi")
+
+    if kendi_golge_sonuclari:
+        st.dataframe(
+            pd.DataFrame(kendi_golge_sonuclari),
+            hide_index=True,
+            use_container_width=True
+        )
+    else:
+        st.warning(f"{secilen_mevsim} ({secilen_enerji_tarihi}) verisi bulunamadı.")
+
+    # 21 Haziran 2023 - Komşu bina gölgeleri
+    komsu_golge_sonuclari = []
+
+    for veri in sonuclar:
+        if str(veri["Tarih"]) != secilen_enerji_tarihi:
+            continue
+
+        yukseklik = veri["Güneş Yüksekliği (α)"]
+        azimut = veri["Güneş Azimut Açısı (γs)"]
+
+        if yukseklik <= 0 or azimut is None:
+            continue
+
+        for yuzey in on_cephe_yuzeyleri:
+            noktalar = yuzey["kontrol_noktalari"]
+
+            golgeli = sum(
+                nokta_golgede_mi(
+                    x, y, z, yukseklik, azimut,
+                    komsu_geometrileri
+                )
+                for x, y, z in noktalar
+            )
+
+            oran = golgeli / len(noktalar)
+
+            komsu_golge_sonuclari.append({
+                "Saat": veri["Saat (Türkiye)"],
+                "Kenar No": yuzey["kenar_no"],
+                "Gölge Oranı (%)": round(oran * 100, 2),
+                "Tahmini Gölgeli Alan (m²)": round(
+                    yuzey["alan"] * oran, 2
+                )
+            })
+
+    st.subheader(f"{secilen_mevsim} - Komşu Bina Gölgeleri")
+    st.dataframe(
+        pd.DataFrame(komsu_golge_sonuclari),
+        hide_index=True,
+        use_container_width=True
+    )
+
+    # 21 Haziran 2023 - Birleşik gölge analizi
+    toplam_golge_sonuclari = []
+
+    for veri in sonuclar:
+        if str(veri["Tarih"]) != secilen_enerji_tarihi:
+            continue
+
+        yukseklik = veri["Güneş Yüksekliği (α)"]
+        azimut = veri["Güneş Azimut Açısı (γs)"]
+
+        if yukseklik <= 0 or azimut is None:
+            continue
+
+        for yuzey in on_cephe_yuzeyleri:
+            kendi = 0
+            komsu = 0
+            ortak = 0
+            toplam = 0
+
+            noktalar = yuzey["kontrol_noktalari"]
+
+            for x, y, z in noktalar:
+                kendi_var = nokta_golgede_mi(
+                    x, y, z, yukseklik, azimut,
+                    kendi_golge_engelleri
+                )
+
+                komsu_var = nokta_golgede_mi(
+                    x, y, z, yukseklik, azimut,
+                    komsu_geometrileri
+                )
+
+                kendi += int(kendi_var)
+                komsu += int(komsu_var)
+                ortak += int(kendi_var and komsu_var)
+                toplam += int(kendi_var or komsu_var)
+
+            alan = yuzey["alan"]
+            nokta_sayisi = len(noktalar)
+
+            toplam_golge_sonuclari.append({
+                "Saat": veri["Saat (Türkiye)"],
+                "Kenar No": yuzey["kenar_no"],
+                "Kendi Gölgesi (m²)": round(
+                    alan * kendi / nokta_sayisi, 2
+                ),
+                "Komşu Gölgesi (m²)": round(
+                    alan * komsu / nokta_sayisi, 2
+                ),
+                "Ortak Gölge (m²)": round(
+                    alan * ortak / nokta_sayisi, 2
+                ),
+                "Toplam Gölge (m²)": round(
+                    alan * toplam / nokta_sayisi, 2
+                ),
+                "Toplam Gölge Oranı (%)": round(
+                    100 * toplam / nokta_sayisi, 2
+                )
+            })
+
+    st.subheader(f"{secilen_mevsim} - Birleşik Gölge Analizi")
+
+    st.dataframe(
+        pd.DataFrame(toplam_golge_sonuclari),
+        hide_index=True,
+        use_container_width=True
+    )
+
+    # 21 Haziran 2023 - Dört cephe saatlik gölge grafiği
+    st.subheader(f"{secilen_mevsim} ({secilen_enerji_tarihi}) - Saatlik Gölge Oranları")
+
+    golge_grafik_verileri = []
+
+    for kayit in toplam_golge_sonuclari:
+        kenar_no = kayit["Kenar No"]
+
+        cephe = kblok_cephe_kenarlari[kenar_no - 1]["cephe_yonu"]
+
+        golge_grafik_verileri.append({
+            "Saat": kayit["Saat"],
+            "Cephe": cephe,
+            "Toplam Gölge (m²)": kayit["Toplam Gölge (m²)"],
+            "Cephe Alanı (m²)": next(
+                yuzey["alan"]
+                for yuzey in on_cephe_yuzeyleri
+                if yuzey["kenar_no"] == kenar_no
+            )
+        })
+
+    grafik_df = pd.DataFrame(golge_grafik_verileri)
+
+    if not grafik_df.empty:
+        grafik_df = grafik_df.groupby(
+            ["Saat", "Cephe"], as_index=False
+        )[["Toplam Gölge (m²)", "Cephe Alanı (m²)"]].sum()
+
+        grafik_df["Gölge Oranı (%)"] = (
+            100
+            * grafik_df["Toplam Gölge (m²)"]
+            / grafik_df["Cephe Alanı (m²)"]
+        )
+
+        fig_golge = go.Figure()
+
+        for cephe in [
+            "Kuzeydoğu", "Güneydoğu",
+            "Güneybatı", "Kuzeybatı"
+        ]:
+            veri = grafik_df[grafik_df["Cephe"] == cephe]
+
+            fig_golge.add_trace(go.Scatter(
+                x=veri["Saat"],
+                y=veri["Gölge Oranı (%)"],
+                mode="lines+markers",
+                name=cephe
+            ))
+
+        fig_golge.update_layout(
+            xaxis_title="Saat",
+            yaxis_title="Gölge Oranı (%)",
+            yaxis=dict(range=[0, 100]),
+            height=450,
+            hovermode="x unified",
+            legend=dict(orientation="h", y=-0.25),
+            margin=dict(l=20, r=20, t=30, b=70)
+        )
+
+        st.plotly_chart(
+            fig_golge,
+            use_container_width=True
+        )
+
+    # 12 kenar için yaklaşık gökyüzü görüş faktörü (SVF)
+    st.subheader("12 Kenar - Gökyüzü Görüş Faktörü (SVF)")
+
+    svf_engelleri = {
+        **kendi_golge_engelleri,
+        **komsu_geometrileri
+    }
+
+    svf_sonuclari = []
+
+    for yuzey in on_cephe_yuzeyleri:
+        kenar_no = yuzey["kenar_no"]
+        cephe = kblok_cephe_kenarlari[kenar_no - 1]["cephe_yonu"]
+        cephe_azimutu = cephe_yonleri[cephe]
+
+        nokta_svfleri = []
+
+        # Her kenar için 5 örnek kontrol noktası
+        for nokta_indeksi in [2, 7, 12, 17, 22]:
+            x, y, z = yuzey["kontrol_noktalari"][nokta_indeksi]
+            x += 0.05 * math.sin(math.radians(cephe_azimutu))
+            y += 0.05 * math.cos(math.radians(cephe_azimutu))
+
+            toplam_agirlik = 0.0
+            acik_agirlik = 0.0
+
+            for azimut in range(0, 360, 10):
+                fark = math.radians(azimut - cephe_azimutu)
+                cephe_etkisi = max(0.0, math.cos(fark))
+
+                if cephe_etkisi <= 0:
+                    continue
+
+                for yukseklik in range(5, 90, 10):
+                    alpha = math.radians(yukseklik)
+
+                    agirlik = cephe_etkisi * math.cos(alpha) ** 2
+                    toplam_agirlik += agirlik
+
+                    engelli = nokta_golgede_mi(
+                        x, y, z,
+                        yukseklik,
+                        (azimut - 180) % 360,
+                        svf_engelleri
+                    )
+
+                    if not engelli:
+                        acik_agirlik += agirlik
+
+            nokta_svfleri.append(
+                acik_agirlik / toplam_agirlik
+            )
+
+        ortalama_svf = sum(nokta_svfleri) / len(nokta_svfleri)
+
+        svf_sonuclari.append({
+            "Kenar No": kenar_no,
+            "Cephe": cephe,
+            "Alan (m²)": yuzey["alan"],
+            "SVF": ortalama_svf
+        })
+
+    svf_df = pd.DataFrame(svf_sonuclari)
+
+    st.dataframe(
+        svf_df.round(3),
+        hide_index=True,
+        use_container_width=True
+    )
+
+    # 31. Adım - Yayılı ışınımın gölgeli ve gölgesiz karşılaştırması
+    st.subheader(f"{secilen_mevsim} ({secilen_enerji_tarihi}) - Yayılı Işınım")
+
+    # 12 kenarı dört cephe yönünde alan ağırlıklı birleştir
+    svf_df["Ağırlıklı SVF"] = (
+        svf_df["SVF"] * svf_df["Alan (m²)"]
+    )
+
+    cephe_svf = svf_df.groupby("Cephe").agg(
+        toplam_alan=("Alan (m²)", "sum"),
+        agirlikli_toplam=("Ağırlıklı SVF", "sum")
+    )
+
+    cephe_svf["SVF"] = (
+        cephe_svf["agirlikli_toplam"]
+        / cephe_svf["toplam_alan"]
+    )
+
+    if (
+        "karsilastirma_tablosu" in locals()
+        and not karsilastirma_tablosu.empty
+    ):
+        yayili_df = karsilastirma_tablosu.copy()
+
+        yayili_df["TarihSaat"] = pd.to_datetime(
+            yayili_df["Tarih / Saat"],
+            format="%d.%m.%Y %H:%M",
+            errors="coerce"
+        )
+
+        yayili_df = yayili_df[
+            yayili_df["TarihSaat"].dt.date
+            == pd.Timestamp(secilen_enerji_tarihi).date()
+        ].copy()
+
+        yayili_df = yayili_df.merge(
+            cephe_svf[["SVF"]],
+            left_on="Cephe",
+            right_index=True,
+            how="left",
+            validate="many_to_one"
+        )
+
+        if not yayili_df.empty and yayili_df["SVF"].notna().all():
+            yayili_df["Gölgesiz Yayılı (W/m²)"] = (
+                yayili_df["Hesaplanan Yayılı"]
+            )
+
+            yayili_df["Gölgeli Yayılı (W/m²)"] = (
+                yayili_df["Gölgesiz Yayılı (W/m²)"]
+                * yayili_df["SVF"]
+            )
+
+            gunluk_yayili = yayili_df.groupby(
+                "Cephe", as_index=False
+            ).agg(
+                SVF=("SVF", "first"),
+                golgesiz=("Gölgesiz Yayılı (W/m²)", "sum"),
+                golgeli=("Gölgeli Yayılı (W/m²)", "sum")
+            )
+
+            # Saatlik veriler için 1 saatlik zaman adımı
+            gunluk_yayili["Gölgesiz (kWh/m²)"] = (
+                gunluk_yayili["golgesiz"] / 1000
+            )
+
+            gunluk_yayili["Gölgeli (kWh/m²)"] = (
+                gunluk_yayili["golgeli"] / 1000
+            )
+
+            gunluk_yayili["Kayıp (%)"] = (
+                100 * (
+                    gunluk_yayili["golgesiz"]
+                    - gunluk_yayili["golgeli"]
+                ) / gunluk_yayili["golgesiz"].replace(
+                    0, float("nan")
+                )
+            ).fillna(0)
+
+            st.dataframe(
+                gunluk_yayili[[
+                    "Cephe",
+                    "SVF",
+                    "Gölgesiz (kWh/m²)",
+                    "Gölgeli (kWh/m²)",
+                    "Kayıp (%)"
+                ]].round(3),
+                hide_index=True,
+                use_container_width=True
+            )
+        else:
+            st.warning(f"{secilen_mevsim} ({secilen_enerji_tarihi}) için eşleşen yayılı ışınım veya SVF verisi bulunamadı.")
+    else:
+        st.warning("Işınım karşılaştırma verisi bulunamadı.")
+
+    # 32. Adım - Yansıyan ışınım için zemin gölge analizi
+    st.subheader(f"{secilen_mevsim} ({secilen_enerji_tarihi}) - Zemin Gölge Analizi")
+
+    zemin_engelleri = {
+        **kendi_golge_engelleri,
+        **komsu_geometrileri
+    }
+
+    zemin_golge_sonuclari = []
+
+    for veri in sonuclar:
+        if str(veri["Tarih"]) != secilen_enerji_tarihi:
+            continue
+
+        yukseklik = veri["Güneş Yüksekliği (α)"]
+        azimut = veri["Güneş Azimut Açısı (γs)"]
+
+        if yukseklik <= 0 or azimut is None:
+            continue
+
+        for yuzey in on_cephe_yuzeyleri:
+            kenar_no = yuzey["kenar_no"]
+            kenar = kblok_cephe_kenarlari[kenar_no - 1]
+            cephe = kenar["cephe_yonu"]
+
+            yon = math.radians(kenar["dis_azimut"])
+
+            x1, y1 = yuzey["baslangic"]
+            x2, y2 = yuzey["bitis"]
+
+            # Cephe önündeki yaklaşık zemin örnek noktaları
+            noktalar = []
+
+            for t in [0.25, 0.50, 0.75]:
+                xm = x1 + t * (x2 - x1)
+                ym = y1 + t * (y2 - y1)
+
+                for mesafe in [2, 4, 6, 8, 10]:
+                    x = xm + mesafe * math.sin(yon)
+                    y = ym + mesafe * math.cos(yon)
+
+                    p = Point(x, y)
+
+                    # Bina içinde kalan noktaları zemin sayma
+                    if any(
+                        bilgi["poligon"].covers(p)
+                        for bilgi in zemin_engelleri.values()
+                    ):
+                        continue
+
+                    noktalar.append((x, y, 0.05))
+
+            if not noktalar:
+                continue
+
+            golgeli = sum(
+                nokta_golgede_mi(
+                    x, y, z,
+                    yukseklik, azimut,
+                    zemin_engelleri
+                )
+                for x, y, z in noktalar
+            )
+
+            zemin_golge_sonuclari.append({
+                "Saat": veri["Saat (Türkiye)"],
+                "Kenar No": kenar_no,
+                "Cephe": cephe,
+                "Zemin Noktası": len(noktalar),
+                "Gölgeli Nokta": golgeli,
+                "Zemin Gölge Oranı (%)": round(
+                    100 * golgeli / len(noktalar), 2
+                )
+            })
+
+    # 13 numaralı kenar - %0 zemin gölgesi varsayımı
+    for veri in sonuclar:
+        if str(veri["Tarih"]) != secilen_enerji_tarihi:
+            continue
+
+        if veri["Güneş Yüksekliği (α)"] <= 0:
+            continue
+
+        zemin_golge_sonuclari.append({
+            "Saat": veri["Saat (Türkiye)"],
+            "Kenar No": 13,
+            "Cephe": kblok_cephe_kenarlari[12]["cephe_yonu"],
+            "Zemin Noktası": 0,
+            "Gölgeli Nokta": 0,
+            "Zemin Gölge Oranı (%)": 0.0,
+            "Veri Durumu": "Varsayım - %0"
+        })
+
+
+    zemin_golge_df = pd.DataFrame(zemin_golge_sonuclari)
+
+    if not zemin_golge_df.empty:
+        st.dataframe(
+            zemin_golge_df,
+            hide_index=True,
+            use_container_width=True
+        )
+    else:
+        st.warning("Zemin gölge verisi oluşturulamadı.")
+
+    # 37. Adım - Gölgeli ve gölgesiz yansıyan ışınım
+    st.subheader(f"{secilen_mevsim} ({secilen_enerji_tarihi}) - Yansıyan Işınım Karşılaştırması")
+
+    if (
+        not zemin_golge_df.empty
+        and "karsilastirma_tablosu" in locals()
+        and not karsilastirma_tablosu.empty
+    ):
+        alanlar = pd.DataFrame([
+            {
+                "Kenar No": yuzey["kenar_no"],
+                "Alan (m²)": yuzey["alan"]
+            }
+            for yuzey in on_cephe_yuzeyleri
+        ])
+
+        zemin_alan_df = zemin_golge_df.merge(
+            alanlar,
+            on="Kenar No",
+            how="left",
+            validate="many_to_one"
+        )
+
+        zemin_alan_df["Ağırlıklı Gölge"] = (
+            zemin_alan_df["Zemin Gölge Oranı (%)"]
+            * zemin_alan_df["Alan (m²)"]
+        )
+
+        cephe_zemin = zemin_alan_df.groupby(
+            ["Saat", "Cephe"], as_index=False
+        ).agg(
+            golge_toplami=("Ağırlıklı Gölge", "sum"),
+            alan_toplami=("Alan (m²)", "sum")
+        )
+
+        cephe_zemin["Zemin Gölge Oranı (%)"] = (
+            cephe_zemin["golge_toplami"]
+            / cephe_zemin["alan_toplami"]
+        )
+
+        yansiyan_df = karsilastirma_tablosu.copy()
+
+        yansiyan_df["TarihSaat"] = pd.to_datetime(
+            yansiyan_df["Tarih / Saat"],
+            format="%d.%m.%Y %H:%M",
+            errors="coerce"
+        )
+
+        yansiyan_df = yansiyan_df[
+            yansiyan_df["TarihSaat"].dt.strftime("%Y-%m-%d")
+            == secilen_enerji_tarihi
+        ].copy()
+
+        yansiyan_df["Saat"] = (
+            yansiyan_df["TarihSaat"].dt.strftime("%H:00")
+        )
+
+        yansiyan_df = yansiyan_df.merge(
+            cephe_zemin[[
+                "Saat", "Cephe", "Zemin Gölge Oranı (%)"
+            ]],
+            on=["Saat", "Cephe"],
+            how="left",
+            validate="many_to_one"
+        )
+
+        # Güneşin olmadığı saatlerde zemin gölgesi kaydı aranmaz
+        gunduz_saatleri = {
+            veri["Saat (Türkiye)"]
+            for veri in sonuclar
+            if str(veri["Tarih"]) == secilen_enerji_tarihi
+            and veri["Güneş Yüksekliği (α)"] > 0
+        }
+
+        gece_maskesi = ~yansiyan_df["Saat"].isin(gunduz_saatleri)
+
+        yansiyan_df.loc[
+            gece_maskesi, "Zemin Gölge Oranı (%)"
+        ] = 0.0
+
+        if (
+            not yansiyan_df.empty
+            and yansiyan_df["Zemin Gölge Oranı (%)"].notna().all()
+        ):
+            # Önceki izotropik model: albedo = 0.20
+            albedo = 0.20
+
+            ghi = (
+                yansiyan_df["Hesaplanan Yansıyan"]
+                * 2 / albedo
+            )
+
+            dhi = (
+                yansiyan_df["Hesaplanan Yayılı"] * 2
+            )
+
+            # Yatay toplam ışınım içindeki doğrudan pay
+            dogrudan_yatay = (ghi - dhi).clip(lower=0)
+
+            dogrudan_payi = (
+                dogrudan_yatay
+                / ghi.replace(0, float("nan"))
+            ).fillna(0).clip(0, 1)
+
+            golge_orani = (
+                yansiyan_df["Zemin Gölge Oranı (%)"]
+                / 100
+            )
+
+            yansiyan_df["Gölgesiz Yansıyan (W/m²)"] = (
+                yansiyan_df["Hesaplanan Yansıyan"]
+            )
+
+            yansiyan_df["Gölgeli Yansıyan (W/m²)"] = (
+                yansiyan_df["Gölgesiz Yansıyan (W/m²)"]
+                * (1 - dogrudan_payi * golge_orani)
+            )
+
+            gunluk_yansiyan = yansiyan_df.groupby(
+                "Cephe", as_index=False
+            ).agg(
+                golgesiz=("Gölgesiz Yansıyan (W/m²)", "sum"),
+                golgeli=("Gölgeli Yansıyan (W/m²)", "sum")
+            )
+
+            # Saatlik veriler: 1 saatlik zaman adımı
+            gunluk_yansiyan["Gölgesiz (kWh/m²)"] = (
+                gunluk_yansiyan["golgesiz"] / 1000
+            )
+
+            gunluk_yansiyan["Gölgeli (kWh/m²)"] = (
+                gunluk_yansiyan["golgeli"] / 1000
+            )
+
+            gunluk_yansiyan["Kayıp (%)"] = (
+                100 * (
+                    gunluk_yansiyan["golgesiz"]
+                    - gunluk_yansiyan["golgeli"]
+                )
+                / gunluk_yansiyan["golgesiz"].replace(
+                    0, float("nan")
+                )
+            ).fillna(0)
+
+            st.dataframe(
+                gunluk_yansiyan[[
+                    "Cephe",
+                    "Gölgesiz (kWh/m²)",
+                    "Gölgeli (kWh/m²)",
+                    "Kayıp (%)"
+                ]].round(3),
+                hide_index=True,
+                use_container_width=True
+            )
+        else:
+            st.warning(
+                "Yansıyan ışınım ile zemin gölge saatleri eşleşmedi."
+            )
+    else:
+        st.warning(
+            "Yansıyan ışınım için gerekli veriler bulunamadı."
+        )
+
+    # 38. Adım - Doğrudan ışınım karşılaştırması
+    st.subheader(f"{secilen_mevsim} ({secilen_enerji_tarihi}) - Doğrudan Işınım Karşılaştırması")
+
+    if (
+        not grafik_df.empty
+        and "karsilastirma_tablosu" in locals()
+        and not karsilastirma_tablosu.empty
+    ):
+        dogrudan_df = karsilastirma_tablosu.copy()
+
+        dogrudan_df["TarihSaat"] = pd.to_datetime(
+            dogrudan_df["Tarih / Saat"],
+            format="%d.%m.%Y %H:%M",
+            errors="coerce"
+        )
+
+        dogrudan_df = dogrudan_df[
+            dogrudan_df["TarihSaat"].dt.strftime("%Y-%m-%d")
+            == secilen_enerji_tarihi
+        ].copy()
+
+        dogrudan_df["Saat"] = (
+            dogrudan_df["TarihSaat"].dt.strftime("%H:00")
+        )
+
+        dogrudan_df = dogrudan_df.merge(
+            grafik_df[["Saat", "Cephe", "Gölge Oranı (%)"]],
+            on=["Saat", "Cephe"],
+            how="left",
+            validate="one_to_one"
+        )
+
+        # Gece saatlerinde doğrudan ışınım yoktur
+        gece = dogrudan_df["Hesaplanan Doğrudan"] <= 0
+
+        dogrudan_df.loc[
+            gece & dogrudan_df["Gölge Oranı (%)"].isna(),
+            "Gölge Oranı (%)"
+        ] = 0.0
+
+        if (
+            not dogrudan_df.empty
+            and dogrudan_df["Gölge Oranı (%)"].notna().all()
+        ):
+            dogrudan_df["Gölgesiz Doğrudan (W/m²)"] = (
+                dogrudan_df["Hesaplanan Doğrudan"]
+                .clip(lower=0)
+            )
+
+            dogrudan_df["Gölgeli Doğrudan (W/m²)"] = (
+                dogrudan_df["Gölgesiz Doğrudan (W/m²)"]
+                * (
+                    1 - dogrudan_df["Gölge Oranı (%)"] / 100
+                )
+            )
+
+            gunluk_dogrudan = dogrudan_df.groupby(
+                "Cephe", as_index=False
+            ).agg(
+                golgesiz=("Gölgesiz Doğrudan (W/m²)", "sum"),
+                golgeli=("Gölgeli Doğrudan (W/m²)", "sum")
+            )
+
+            gunluk_dogrudan["Gölgesiz (kWh/m²)"] = (
+                gunluk_dogrudan["golgesiz"] / 1000
+            )
+
+            gunluk_dogrudan["Gölgeli (kWh/m²)"] = (
+                gunluk_dogrudan["golgeli"] / 1000
+            )
+
+            gunluk_dogrudan["Kayıp (%)"] = (
+                100 * (
+                    gunluk_dogrudan["golgesiz"]
+                    - gunluk_dogrudan["golgeli"]
+                )
+                / gunluk_dogrudan["golgesiz"].replace(
+                    0, float("nan")
+                )
+            ).fillna(0)
+
+            st.dataframe(
+                gunluk_dogrudan[[
+                    "Cephe",
+                    "Gölgesiz (kWh/m²)",
+                    "Gölgeli (kWh/m²)",
+                    "Kayıp (%)"
+                ]].round(3),
+                hide_index=True,
+                use_container_width=True
+            )
+        else:
+            st.warning(
+                "Doğrudan ışınım için gündüz saatlerinde "
+                "eksik gölge eşleşmesi var."
+            )
+    else:
+        st.warning(
+            "Doğrudan ışınım için gerekli veriler bulunamadı."
+        )
+
+    # 39. Adım - Toplam gölgeli ve gölgesiz enerji
+    #st.subheader("21 Haziran 2023 - Toplam Güneş Enerjisi Karşılaştırması")
+
+    gerekli_tablolar = [
+        "gunluk_dogrudan",
+        "gunluk_yayili",
+        "gunluk_yansiyan"
+    ]
+
+    mevcut_degiskenler = locals().copy()
+
+    if all(
+        ad in mevcut_degiskenler
+        and isinstance(mevcut_degiskenler[ad], pd.DataFrame)
+        and not mevcut_degiskenler[ad].empty
+        for ad in gerekli_tablolar
+    ):
+        # Doğrudan ışınım
+        toplam_dogrudan = gunluk_dogrudan[[
+            "Cephe",
+            "Gölgesiz (kWh/m²)",
+            "Gölgeli (kWh/m²)"
+        ]].rename(columns={
+            "Gölgesiz (kWh/m²)": "Doğrudan Gölgesiz",
+            "Gölgeli (kWh/m²)": "Doğrudan Gölgeli"
+        })
+
+        # Yayılı ışınım
+        toplam_yayili = gunluk_yayili[[
+            "Cephe",
+            "Gölgesiz (kWh/m²)",
+            "Gölgeli (kWh/m²)"
+        ]].rename(columns={
+            "Gölgesiz (kWh/m²)": "Yayılı Gölgesiz",
+            "Gölgeli (kWh/m²)": "Yayılı Gölgeli"
+        })
+
+        # Yansıyan ışınım
+        toplam_yansiyan = gunluk_yansiyan[[
+            "Cephe",
+            "Gölgesiz (kWh/m²)",
+            "Gölgeli (kWh/m²)"
+        ]].rename(columns={
+            "Gölgesiz (kWh/m²)": "Yansıyan Gölgesiz",
+            "Gölgeli (kWh/m²)": "Yansıyan Gölgeli"
+        })
+
+        # Üç bileşeni cepheye göre birleştir
+        toplam_enerji = (
+            toplam_dogrudan
+            .merge(
+                toplam_yayili,
+                on="Cephe",
+                how="inner",
+                validate="one_to_one"
+            )
+            .merge(
+                toplam_yansiyan,
+                on="Cephe",
+                how="inner",
+                validate="one_to_one"
+            )
+        )
+
+        toplam_enerji["Gölgesiz Toplam (kWh/m²)"] = (
+            toplam_enerji["Doğrudan Gölgesiz"]
+            + toplam_enerji["Yayılı Gölgesiz"]
+            + toplam_enerji["Yansıyan Gölgesiz"]
+        )
+
+        toplam_enerji["Gölgeli Toplam (kWh/m²)"] = (
+            toplam_enerji["Doğrudan Gölgeli"]
+            + toplam_enerji["Yayılı Gölgeli"]
+            + toplam_enerji["Yansıyan Gölgeli"]
+        )
+
+        toplam_enerji["Enerji Kaybı (kWh/m²)"] = (
+            toplam_enerji["Gölgesiz Toplam (kWh/m²)"]
+            - toplam_enerji["Gölgeli Toplam (kWh/m²)"]
+        )
+
+        toplam_enerji["Kayıp (%)"] = (
+            100
+            * toplam_enerji["Enerji Kaybı (kWh/m²)"]
+            / toplam_enerji[
+                "Gölgesiz Toplam (kWh/m²)"
+            ].replace(0, float("nan"))
+        ).fillna(0)
+
+        cephe_sirasi = [
+            "Kuzeydoğu",
+            "Güneydoğu",
+            "Güneybatı",
+            "Kuzeybatı"
+        ]
+
+        toplam_enerji["Cephe"] = pd.Categorical(
+            toplam_enerji["Cephe"],
+            categories=cephe_sirasi,
+            ordered=True
+        )
+
+        toplam_enerji = toplam_enerji.sort_values("Cephe")
+
+        if (
+            len(toplam_enerji) == 4
+            and toplam_enerji["Cephe"].notna().all()
+        ):
+             pass
+
+        else:
+            st.warning(
+                "Dört cephenin tamamı enerji tablolarında eşleşmedi."
+            )
+    else:
+        st.warning(
+            "Toplam enerji hesabı için gerekli ışınım tabloları eksik."
+        )
+
+    # 40. Adım - İnce sütunlu enerji grafiği ve kayıp oranları
+    if (
+        "toplam_enerji" in locals()
+        and isinstance(toplam_enerji, pd.DataFrame)
+        and not toplam_enerji.empty
+    ):
+       # st.subheader(
+       #     "21 Haziran 2023 - Gölgeli ve Gölgesiz Enerji Grafiği"
+       # )
+
+        df_grafik = toplam_enerji.copy().reset_index(drop=True)
+
+        cepheler = df_grafik["Cephe"].astype(str).tolist()
+        golgesiz = df_grafik["Gölgesiz Toplam (kWh/m²)"]
+        golgeli = df_grafik["Gölgeli Toplam (kWh/m²)"]
+        kayip = df_grafik["Kayıp (%)"]
+
+        fig_enerji = go.Figure()
+
+        # Mavi sütunlar - Gölgesiz enerji
+        fig_enerji.add_trace(go.Bar(
+            x=cepheler,
+            y=golgesiz,
+            name="Gölgesiz",
+            marker=dict(color="#60A5FA"),
+            width=0.22,
+            offsetgroup="1",
+            text=[f"{v:.2f}" for v in golgesiz],
+            textposition="outside",
+            textfont=dict(size=12, color="#111827"),
+            cliponaxis=False,
+            hovertemplate=(
+                "%{x}<br>Gölgesiz: %{y:.3f} kWh/m²"
+                "<extra></extra>"
+            )
+        ))
+
+        # Sarı sütunlar - Gölgeli enerji
+        fig_enerji.add_trace(go.Bar(
+            x=cepheler,
+            y=golgeli,
+            name="Gölgeli",
+            marker=dict(color="#FACC15"),
+            width=0.22,
+            offsetgroup="2",
+            text=[f"{v:.2f}" for v in golgeli],
+            textposition="outside",
+            textfont=dict(size=12, color="#111827"),
+            cliponaxis=False,
+            hovertemplate=(
+                "%{x}<br>Gölgeli: %{y:.3f} kWh/m²"
+                "<extra></extra>"
+            )
+        ))
+
+        # Turuncu çerçeveli kayıp yüzdesi etiketleri
+        for i, cephe in enumerate(cepheler):
+            en_yuksek = max(
+                float(golgesiz.iloc[i]),
+                float(golgeli.iloc[i])
+            )
+
+            fig_enerji.add_annotation(
+                x=cephe,
+                y=en_yuksek + 0.48,
+                text=f"<b>Kayıp: %{float(kayip.iloc[i]):.1f}</b>",
+                showarrow=False,
+                font=dict(
+                    size=13,
+                    color="#C2410C"
+                ),
+                bgcolor="#FFF7ED",
+                bordercolor="#F97316",
+                borderwidth=1.5,
+                borderpad=7,
+                xanchor="center",
+                yanchor="bottom"
+            )
+
+        # Grafik tasarımı
+        fig_enerji.update_layout(
+            barmode="group",
+            bargap=0.48,
+            bargroupgap=0.08,
+            height=590,
+            plot_bgcolor="white",
+            paper_bgcolor="white",
+            font=dict(
+                family="Arial",
+                size=13,
+                color="#111827"
+            ),
+            xaxis_title="Cepheler",
+            yaxis_title="Günlük Enerji (kWh/m²)",
+            legend=dict(
+                orientation="h",
+                yanchor="bottom",
+                y=1.02,
+                xanchor="center",
+                x=0.5,
+                font=dict(size=14)
+            ),
+            margin=dict(
+                l=75,
+                r=35,
+                t=90,
+                b=80
+            ),
+            showlegend=True
+        )
+
+        fig_enerji.update_xaxes(
+            type="category",
+            categoryorder="array",
+            categoryarray=cepheler,
+            showline=True,
+            linewidth=1.5,
+            linecolor="#374151",
+            showgrid=False,
+            tickfont=dict(size=13)
+        )
+
+        fig_enerji.update_yaxes(
+            range=[0, max(golgesiz.max(), golgeli.max()) + 1.15],
+            showline=True,
+            linewidth=1.5,
+            linecolor="#374151",
+            showgrid=True,
+            gridcolor="#E5E7EB",
+            gridwidth=1,
+            zeroline=False,
+            tickfont=dict(size=12)
+        )
+
+         #st.plotly_chart(
+          #   fig_enerji,
+          #   use_container_width=True
+       #  )
+            # 41. Adım - Cephe Bazında Enerji Kaybı (%) Grafiği
+    if (
+        "toplam_enerji" in locals()
+        and isinstance(toplam_enerji, pd.DataFrame)
+        and not toplam_enerji.empty
+    ):
+        # st.subheader("21 Haziran 2023 - Cephe Bazında Enerji Kaybı (%)")
+        #st.caption("21 Haziran 2023 günlük enerji kaybı oranları · Mevcut model sonuçları")
+
+        df_kayip = toplam_enerji.copy().reset_index(drop=True)
+
+        fig_kayip = go.Figure()
+
+        fig_kayip.add_trace(go.Bar(
+            x=df_kayip["Cephe"].astype(str),
+            y=df_kayip["Kayıp (%)"],
+            name="Enerji Kaybı",
+            marker=dict(color="#60A5FA"),
+            width=0.22,
+            text=[f"%{v:.2f}" for v in df_kayip["Kayıp (%)"]],
+            textposition="outside",
+            textfont=dict(size=12, color="#111827"),
+            cliponaxis=False,
+            hovertemplate="%{x}<br>Enerji Kaybı: %{y:.2f}%<extra></extra>"
+        ))
+
+        fig_kayip.update_layout(
+            height=520,
+            plot_bgcolor="white",
+            paper_bgcolor="white",
+            font=dict(
+                family="Arial",
+                size=13,
+                color="#111827"
+            ),
+            xaxis_title="Cepheler",
+            yaxis_title="Enerji Kaybı (%)",
+            showlegend=False,
+            margin=dict(l=70, r=30, t=50, b=80)
+        )
+
+        fig_kayip.update_xaxes(
+            type="category",
+            categoryorder="array",
+            categoryarray=df_kayip["Cephe"].astype(str).tolist(),
+            showline=True,
+            linewidth=1.5,
+            linecolor="#374151",
+            showgrid=False,
+            tickfont=dict(size=13)
+        )
+
+        fig_kayip.update_yaxes(
+            range=[0, max(df_kayip["Kayıp (%)"].max() + 5, 10)],
+            showline=True,
+            linewidth=1.5,
+            linecolor="#374151",
+            showgrid=True,
+            gridcolor="#E5E7EB",
+            gridwidth=1,
+            zeroline=False,
+            tickfont=dict(size=12)
+        )
+
+       # st.plotly_chart(fig_kayip, use_container_width=True)
+
+    # 42. Adım - Cephe alanlarına göre toplam günlük enerji (kWh)
+    if (
+        "toplam_enerji" in locals()
+        and "svf_df" in locals()
+        and isinstance(toplam_enerji, pd.DataFrame)
+        and isinstance(svf_df, pd.DataFrame)
+        and not toplam_enerji.empty
+        and not svf_df.empty
+    ):
+        st.subheader(
+            f"{secilen_mevsim} ({secilen_enerji_tarihi}) - Cephelere Gelen Toplam Günlük Güneş Enerjisi"
+        )
+
+        # 12 kenarın alanlarını cephe yönlerine göre topla
+        cephe_alanlari = (
+            svf_df.groupby("Cephe", as_index=False)["Alan (m²)"]
+            .sum()
+            .rename(columns={"Alan (m²)": "Toplam Cephe Alanı (m²)"})
+        )
+
+        # Enerji değerlerini cephe alanlarıyla birleştir
+        cephe_toplam_enerji = toplam_enerji.merge(
+            cephe_alanlari,
+            on="Cephe",
+            how="inner",
+            validate="one_to_one"
+        )
+
+        # kWh/m² × m² = kWh
+        cephe_toplam_enerji["Gölgesiz Enerji (kWh)"] = (
+            cephe_toplam_enerji["Gölgesiz Toplam (kWh/m²)"]
+            * cephe_toplam_enerji["Toplam Cephe Alanı (m²)"]
+        )
+
+        cephe_toplam_enerji["Gölgeli Enerji (kWh)"] = (
+            cephe_toplam_enerji["Gölgeli Toplam (kWh/m²)"]
+            * cephe_toplam_enerji["Toplam Cephe Alanı (m²)"]
+        )
+
+        cephe_toplam_enerji["Enerji Kaybı (kWh)"] = (
+            cephe_toplam_enerji["Gölgesiz Enerji (kWh)"]
+            - cephe_toplam_enerji["Gölgeli Enerji (kWh)"]
+        )
+
+        # 52. Adım - Mevsimlik cephe enerjisi sonuçlarını sakla
+        if "mevsim_enerji_kayitlari" not in st.session_state:
+            st.session_state.mevsim_enerji_kayitlari = {}
+
+        hesaplanan_tarihler = {
+            str(veri["Tarih"]) for veri in sonuclar
+        }
+
+        if (
+            secilen_enerji_tarihi in hesaplanan_tarihler
+            and len(cephe_toplam_enerji) == 4
+        ):
+            st.session_state.mevsim_enerji_kayitlari[secilen_mevsim] = {
+                "Tarih": secilen_enerji_tarihi,
+                "Gölgesiz Enerji (kWh)": float(
+                    cephe_toplam_enerji["Gölgesiz Enerji (kWh)"].sum()
+                ),
+                "Gölgeli Enerji (kWh)": float(
+                    cephe_toplam_enerji["Gölgeli Enerji (kWh)"].sum()
+                ),
+                "Enerji Kaybı (kWh)": float(
+                    cephe_toplam_enerji["Enerji Kaybı (kWh)"].sum()
+                )
+            }
+        st.dataframe(
+            cephe_toplam_enerji[[
+                "Cephe",
+                "Toplam Cephe Alanı (m²)",
+                "Gölgesiz Enerji (kWh)",
+                "Gölgeli Enerji (kWh)",
+                "Enerji Kaybı (kWh)",
+                "Kayıp (%)"
+            ]].round(3),
+            use_container_width=True,
+            hide_index=True
+        )
+
+        if len(cephe_toplam_enerji) != len(toplam_enerji):
+            st.warning(
+                "Bazı cephelerin alan veya enerji verileri eşleşmedi."
+            )
+
+   
+    # 44. Adım - Gerçek cephe alanlarına göre gölgeli ve gölgesiz enerji grafiği
+    if (
+        "cephe_toplam_enerji" in locals()
+        and isinstance(cephe_toplam_enerji, pd.DataFrame)
+        and not cephe_toplam_enerji.empty
+    ):
+        st.subheader(
+            f"{secilen_mevsim} ({secilen_enerji_tarihi}) - Cephe Alanlarına Göre "
+            "Gölgeli ve Gölgesiz Enerji Grafiği"
+        )
+
+        df_alan = cephe_toplam_enerji.copy().reset_index(drop=True)
+
+        cepheler = df_alan["Cephe"].astype(str).tolist()
+        golgesiz = df_alan["Gölgesiz Enerji (kWh)"]
+        golgeli = df_alan["Gölgeli Enerji (kWh)"]
+        kayip = df_alan["Kayıp (%)"]
+
+        fig_alan = go.Figure()
+
+        fig_alan.add_trace(go.Bar(
+            x=cepheler,
+            y=golgesiz,
+            name="Gölgesiz",
+            marker=dict(color="#60A5FA"),
+            width=0.22,
+            offsetgroup="1",
+            text=[f"{v:.2f}" for v in golgesiz],
+            textposition="outside",
+            textfont=dict(size=12, color="#111827"),
+            cliponaxis=False
+        ))
+
+        fig_alan.add_trace(go.Bar(
+            x=cepheler,
+            y=golgeli,
+            name="Gölgeli",
+            marker=dict(color="#FACC15"),
+            width=0.22,
+            offsetgroup="2",
+            text=[f"{v:.2f}" for v in golgeli],
+            textposition="outside",
+            textfont=dict(size=12, color="#111827"),
+            cliponaxis=False
+        ))
+
+        # Önceki grafikteki turuncu kayıp kutuları
+        for i, cephe in enumerate(cepheler):
+            en_yuksek = max(
+                float(golgesiz.iloc[i]),
+                float(golgeli.iloc[i])
+            )
+
+            fig_alan.add_annotation(
+                x=cephe,
+                y=en_yuksek + 180,
+                text=f"<b>Kayıp: %{float(kayip.iloc[i]):.1f}</b>",
+                showarrow=False,
+                font=dict(size=13, color="#C2410C"),
+                bgcolor="#FFF7ED",
+                bordercolor="#F97316",
+                borderwidth=1.5,
+                borderpad=7,
+                xanchor="center",
+                yanchor="bottom"
+            )
+
+        fig_alan.update_layout(
+            barmode="group",
+            bargap=0.48,
+            bargroupgap=0.08,
+            height=590,
+            plot_bgcolor="white",
+            paper_bgcolor="white",
+            font=dict(
+                family="Arial",
+                size=13,
+                color="#111827"
+            ),
+            xaxis_title="Cepheler",
+            yaxis_title="Günlük Enerji (kWh)",
+            legend=dict(
+                orientation="h",
+                yanchor="bottom",
+                y=1.02,
+                xanchor="center",
+                x=0.5,
+                font=dict(size=14)
+            ),
+            margin=dict(l=75, r=35, t=90, b=80)
+        )
+
+        fig_alan.update_xaxes(
+            type="category",
+            categoryorder="array",
+            categoryarray=cepheler,
+            showline=True,
+            linewidth=1.5,
+            linecolor="#374151",
+            showgrid=False,
+            tickfont=dict(size=13)
+        )
+
+        fig_alan.update_yaxes(
+            range=[0, float(golgesiz.max()) + 450],
+            showline=True,
+            linewidth=1.5,
+            linecolor="#374151",
+            showgrid=True,
+            gridcolor="#E5E7EB",
+            zeroline=False,
+            tickfont=dict(size=12)
+        )
+
+        st.plotly_chart(
+            fig_alan,
+            use_container_width=True
+        )
+
+        # Enerji kayıplarının ayrı tablosu
+        st.subheader(
+            f"{secilen_mevsim} ({secilen_enerji_tarihi}) - Cephe Bazında Toplam Enerji Kayıpları"
+        )
+
+        st.dataframe(
+            df_alan[[
+                "Cephe",
+                "Toplam Cephe Alanı (m²)",
+                "Enerji Kaybı (kWh)",
+                "Kayıp (%)"
+            ]].round(3),
+            use_container_width=True,
+            hide_index=True
+        )
+         # 43. Adım - Gerçek cephe alanlarına göre enerji kaybı grafiği
+        if (
+                "cephe_toplam_enerji" in locals()
+                and isinstance(cephe_toplam_enerji, pd.DataFrame)
+                and not cephe_toplam_enerji.empty
+            ):
+                st.subheader(
+                    f"{secilen_mevsim} ({secilen_enerji_tarihi}) - Cephe Bazında Toplam Enerji Kaybı (kWh)"
+                )
+        
+                df_kayip_kwh = cephe_toplam_enerji.copy()
+        
+                fig_kayip_kwh = go.Figure()
+        
+                fig_kayip_kwh.add_trace(go.Bar(
+                    x=df_kayip_kwh["Cephe"].astype(str),
+                    y=df_kayip_kwh["Enerji Kaybı (kWh)"],
+                    marker_color="#60A5FA",
+                    width=0.22,
+                    text=[
+                        f"{v:.2f}"
+                        for v in df_kayip_kwh["Enerji Kaybı (kWh)"]
+                    ],
+                    textposition="outside",
+                    textfont=dict(size=13, color="#111827"),
+                    cliponaxis=False,
+                    hovertemplate=(
+                        "%{x}<br>Toplam enerji kaybı: "
+                        "%{y:.3f} kWh<extra></extra>"
+                    )
+                ))
+        
+                fig_kayip_kwh.update_layout(
+                    height=520,
+                    plot_bgcolor="white",
+                    paper_bgcolor="white",
+                    font=dict(
+                        family="Arial",
+                        size=13,
+                        color="#111827"
+                    ),
+                    xaxis_title="Cepheler",
+                    yaxis_title="Enerji Kaybı (kWh)",
+                    showlegend=False,
+                    margin=dict(l=75, r=30, t=50, b=80)
+                )
+        
+                fig_kayip_kwh.update_xaxes(
+                    type="category",
+                    categoryorder="array",
+                    categoryarray=df_kayip_kwh["Cephe"].astype(str).tolist(),
+                    showline=True,
+                    linewidth=1.5,
+                    linecolor="#374151",
+                    showgrid=False,
+                    tickfont=dict(size=13)
+                )
+        
+                fig_kayip_kwh.update_yaxes(
+                    range=[
+                        0,
+                        max(df_kayip_kwh["Enerji Kaybı (kWh)"]) * 1.15
+                    ],
+                    showline=True,
+                    linewidth=1.5,
+                    linecolor="#374151",
+                    showgrid=True,
+                    gridcolor="#E5E7EB",
+                    zeroline=False,
+                    tickfont=dict(size=12)
+                )
+        
+                st.plotly_chart(
+                    fig_kayip_kwh,
+                    use_container_width=True
+                )
+
+    # 46. Adım - Pencerelerden günlük güneş ısı kazancı (q_g)
+    if (
+        "cephe_toplam_enerji" in locals()
+        and isinstance(cephe_toplam_enerji, pd.DataFrame)
+        and not cephe_toplam_enerji.empty
+    ):
+        st.subheader(
+            f"{secilen_mevsim} ({secilen_enerji_tarihi}) - Pencerelerden Güneş Isı Kazancı (q_g)"
+        )
+
+        # Fotoğraflara dayalı tahmini cam oranları
+        cam_oranlari = {
+            "Kuzeydoğu": 0.20,
+            "Güneydoğu": 0.25,
+            "Güneybatı": 0.60,
+            "Kuzeybatı": 0.20
+        }
+
+        # Varsayılan cam güneş enerjisi geçirgenliği
+        g_degeri = 0.60
+
+        pencere_tablo = cephe_toplam_enerji.copy()
+
+        pencere_tablo["Cam Oranı (%)"] = (
+            pencere_tablo["Cephe"].map(cam_oranlari) * 100
+        )
+
+        pencere_tablo["Pencere Alanı (m²)"] = (
+            pencere_tablo["Toplam Cephe Alanı (m²)"]
+            * pencere_tablo["Cam Oranı (%)"] / 100
+        )
+
+        pencere_tablo["Gölgesiz q_g (kWh)"] = (
+            pencere_tablo["Gölgesiz Toplam (kWh/m²)"]
+            * pencere_tablo["Pencere Alanı (m²)"]
+            * g_degeri
+        )
+
+        pencere_tablo["Gölgeli q_g (kWh)"] = (
+            pencere_tablo["Gölgeli Toplam (kWh/m²)"]
+            * pencere_tablo["Pencere Alanı (m²)"]
+            * g_degeri
+        )
+
+        pencere_tablo["Isı Kazancı Azalması (kWh)"] = (
+            pencere_tablo["Gölgesiz q_g (kWh)"]
+            - pencere_tablo["Gölgeli q_g (kWh)"]
+        )
+
+        # 53. Adım - Mevsimlik pencere ısı kazancı kayıtları
+        if "mevsim_qg_kayitlari" not in st.session_state:
+            st.session_state.mevsim_qg_kayitlari = {}
+
+        hesaplanan_tarihler = {
+            str(veri["Tarih"]) for veri in sonuclar
+        }
+
+        if (
+            secilen_enerji_tarihi in hesaplanan_tarihler
+            and len(pencere_tablo) == 4
+        ):
+            st.session_state.mevsim_qg_kayitlari[secilen_mevsim] = {
+                "Tarih": secilen_enerji_tarihi,
+                "Pencere Alanı (m²)": float(
+                    pencere_tablo["Pencere Alanı (m²)"].sum()
+                ),
+                "Gölgesiz q_g (kWh)": float(
+                    pencere_tablo["Gölgesiz q_g (kWh)"].sum()
+                ),
+                "Gölgeli q_g (kWh)": float(
+                    pencere_tablo["Gölgeli q_g (kWh)"].sum()
+                ),
+                "Isı Kazancı Azalması (kWh)": float(
+                    pencere_tablo["Isı Kazancı Azalması (kWh)"].sum()
+                )
+            }
+
+
+        st.dataframe(
+            pencere_tablo[[
+                "Cephe",
+                "Cam Oranı (%)",
+                "Pencere Alanı (m²)",
+                "Gölgesiz q_g (kWh)",
+                "Gölgeli q_g (kWh)",
+                "Isı Kazancı Azalması (kWh)"
+            ]].round(2),
+            use_container_width=True,
+            hide_index=True
+        )
+
+        st.caption(
+            "Cam oranları fotoğraflardan tahmin edilmiştir. "
+            "Cam g değeri 0,60 varsayılmıştır. "
+            f"Sonuçlar {secilen_mevsim} ({secilen_enerji_tarihi}) için yaklaşık günlük değerlerdir."
+        )
+
+        # 47. Adım - Toplam q_g tablosu ve karşılaştırma grafiği
+
+        toplam_qg = pd.DataFrame([{
+            "Toplam Pencere Alanı (m²)": pencere_tablo["Pencere Alanı (m²)"].sum(),
+            "Gölgesiz q_g (kWh)": pencere_tablo["Gölgesiz q_g (kWh)"].sum(),
+            "Gölgeli q_g (kWh)": pencere_tablo["Gölgeli q_g (kWh)"].sum(),
+            "Isı Kazancı Azalması (kWh)": pencere_tablo[
+                "Isı Kazancı Azalması (kWh)"
+            ].sum()
+        }])
+
+        st.markdown(f"#### 📊 {secilen_mevsim} ({secilen_enerji_tarihi}) - Toplam Pencere Güneş Isı Kazancı")
+
+        st.dataframe(
+            toplam_qg.round(2),
+            use_container_width=True,
+            hide_index=True
+        )
+
+        st.markdown(
+            f"#### ☀️ {secilen_mevsim} ({secilen_enerji_tarihi}) - Cephelere Göre Gölgeli ve Gölgesiz Güneş Isı Kazancı"
+        )
+
+        fig_qg = go.Figure()
+
+        # Mavi sütunlar - Gölgesiz
+        fig_qg.add_trace(go.Bar(
+            x=pencere_tablo["Cephe"],
+            y=pencere_tablo["Gölgesiz q_g (kWh)"],
+            name="Gölgesiz",
+            marker_color="#3B82F6",
+            width=0.18,
+            text=pencere_tablo["Gölgesiz q_g (kWh)"].map(
+                lambda x: f"{x:.2f}".replace(".", ",")
+            ),
+            textposition="outside",
+            textfont=dict(size=13, color="#111827"),
+            cliponaxis=False,
+            offsetgroup="golgesiz"
+        ))
+
+        # Sarı sütunlar - Gölgeli
+        fig_qg.add_trace(go.Bar(
+            x=pencere_tablo["Cephe"],
+            y=pencere_tablo["Gölgeli q_g (kWh)"],
+            name="Gölgeli",
+            marker_color="#FACC15",
+            width=0.18,
+            text=pencere_tablo["Gölgeli q_g (kWh)"].map(
+                lambda x: f"{x:.2f}".replace(".", ",")
+            ),
+            textposition="inside",
+            insidetextanchor="end",
+            textfont=dict(size=13, color="#111827"),
+            offsetgroup="golgeli"
+        ))
+
+        fig_qg.update_layout(
+            barmode="group",
+            bargap=0.35,
+            bargroupgap=0.12,
+            height=500,
+
+            xaxis=dict(
+                title="Cepheler",
+                tickfont=dict(size=14, color="#111827"),
+                title_font=dict(size=15, color="#111827"),
+                showgrid=False,
+                linecolor="#374151"
+            ),
+
+            yaxis=dict(
+                title="Güneş Isı Kazancı (kWh)",
+                tickfont=dict(size=13, color="#111827"),
+                title_font=dict(size=15, color="#111827"),
+                gridcolor="#E5E7EB",
+                rangemode="tozero",
+                range=[
+                    0,
+                    max(
+                        pencere_tablo["Gölgesiz q_g (kWh)"].max(),
+                        pencere_tablo["Gölgeli q_g (kWh)"].max()
+                    ) * 1.25
+                ]
+            ),
+
+            legend=dict(
+                orientation="h",
+                yanchor="bottom",
+                y=1.04,
+                xanchor="center",
+                x=0.5,
+                font=dict(size=13, color="#111827")
+            ),
+
+            plot_bgcolor="#FFFFFF",
+            paper_bgcolor="#FFFFFF",
+            font=dict(color="#111827"),
+            margin=dict(t=80, b=60, l=70, r=30)
+        )
+
+        st.plotly_chart(
+            fig_qg,
+            use_container_width=True
+        )
+
+        # 52. Adım - Dört mevsim enerji karşılaştırma tablosu
+        st.markdown("### 📊 Dört Mevsim Cephe Enerji Karşılaştırması")
+
+        mevsim_kayitlari = st.session_state.get(
+            "mevsim_enerji_kayitlari", {}
+        )
+
+        if mevsim_kayitlari:
+            mevsim_karsilastirma = pd.DataFrame([
+                {
+                    "Mevsim": mevsim,
+                    **mevsim_kayitlari[mevsim]
+                }
+                for mevsim in [
+                    "İlkbahar", "Yaz", "Sonbahar", "Kış"
+                ]
+                if mevsim in mevsim_kayitlari
+            ])
+
+            mevsim_karsilastirma["Kayıp (%)"] = (
+                100
+                * mevsim_karsilastirma["Enerji Kaybı (kWh)"]
+                / mevsim_karsilastirma["Gölgesiz Enerji (kWh)"]
+            )
+
+            st.dataframe(
+                mevsim_karsilastirma.round(2),
+                hide_index=True,
+                use_container_width=True
+            )
+
+        else:
+            st.info("Henüz kaydedilmiş mevsim enerji sonucu yok.")
+
+        # 53. Adım - Dört mevsim pencere ısı kazancı karşılaştırması
+        st.markdown("### ☀️ Dört Mevsim Pencere Güneş Isı Kazancı (q_g)")
+
+        qg_kayitlari = st.session_state.get(
+            "mevsim_qg_kayitlari", {}
+        )
+
+        if qg_kayitlari:
+            qg_karsilastirma = pd.DataFrame([
+                {
+                    "Mevsim": mevsim,
+                    **qg_kayitlari[mevsim]
+                }
+                for mevsim in ["İlkbahar", "Yaz", "Sonbahar", "Kış"]
+                if mevsim in qg_kayitlari
+            ])
+
+            st.dataframe(
+                qg_karsilastirma.round(2),
+                hide_index=True,
+                use_container_width=True
+            )
+
+        else:
+            st.info("Henüz kaydedilmiş pencere ısı kazancı sonucu yok.")
+            # 54. Adım - Çatı GES ve nSEB Analizi
+with kademe4:
+    st.markdown("### 🏢 K Blok - Çatı GES ve nSEB Analizi")
+    st.subheader("1. Çatı Alanlarının Hesaplanması")
+
+    # 54. Adım - KML çatı poligonlarının alanları
+    cati_alan_sonuclari = []
+
+    for cati_adi, poligon in kblok_cati_poligonlari.items():
+        cati_alan_sonuclari.append({
+            "Çatı Bölümü": cati_adi,
+            "Alan (m²)": round(poligon.area, 2)
+        })
+
+    cati_alan_df = pd.DataFrame(cati_alan_sonuclari)
+
+    st.dataframe(
+        cati_alan_df,
+        hide_index=True,
+        use_container_width=True
+    )
+
+    # 54. Adım - Çatı poligonlarının çakışma kontrolü
+    from itertools import combinations
+
+    cati_cakisma_sonuclari = []
+
+    for (ad1, poligon1), (ad2, poligon2) in combinations(
+        kblok_cati_poligonlari.items(), 2
+    ):
+        ortak_alan = poligon1.intersection(poligon2).area
+
+        cati_cakisma_sonuclari.append({
+            "Çatı Bölümü 1": ad1,
+            "Çatı Bölümü 2": ad2,
+            "Çakışan Alan (m²)": round(ortak_alan, 2)
+        })
+
+    cati_cakisma_df = pd.DataFrame(cati_cakisma_sonuclari)
+
+    st.subheader("2. Çatı Poligonları Çakışma Kontrolü")
+
+    st.dataframe(
+        cati_cakisma_df,
+        hide_index=True,
+        use_container_width=True
+    )
+
+    # 55. Adım - GES için kullanılabilir çatı alanı
+
+    kullanim_oranlari = {
+        "Ana Çatı": 0.70,
+        "Arka Çıkıntı 18m": 0.60,
+        "Arka Çıkıntı 21m": 0.00,
+        "Ön Alçak Kademe 1": 0.50,
+        "Ön Alçak Kademe 2": 0.50
+    }
+
+    cati_kullanim_df = cati_alan_df.copy()
+
+    cati_kullanim_df["Kullanılabilir Oran (%)"] = (
+        cati_kullanim_df["Çatı Bölümü"]
+        .map(kullanim_oranlari) * 100
+    )
+
+    cati_kullanim_df["Kullanılabilir Alan (m²)"] = (
+        cati_kullanim_df["Alan (m²)"]
+        * cati_kullanim_df["Kullanılabilir Oran (%)"] / 100
+    )
+
+    st.subheader("3. GES İçin Kullanılabilir Çatı Alanları")
+
+    st.dataframe(
+        cati_kullanim_df.round(2),
+        hide_index=True,
+        use_container_width=True
+    )
+
+    # 56. Adım - Güneş paneli sayısı ve kurulu güç hesabı
+
+    panel_gucu_wp = 550
+    panel_uzunluk = 2.278
+    panel_genislik = 1.134
+
+    panel_alani = panel_uzunluk * panel_genislik
+
+    panel_hesap_df = cati_kullanim_df.copy()
+
+    panel_hesap_df["Panel Sayısı (Adet)"] = (
+        panel_hesap_df["Kullanılabilir Alan (m²)"]
+        / panel_alani
+    ).astype(int)
+
+    panel_hesap_df["Kurulu Güç (kWp)"] = (
+        panel_hesap_df["Panel Sayısı (Adet)"]
+        * panel_gucu_wp / 1000
+    )
+
+    st.subheader("4. Güneş Paneli Sayısı ve Kurulu Güç")
+
+    st.dataframe(
+        panel_hesap_df[[
+            "Çatı Bölümü",
+            "Kullanılabilir Alan (m²)",
+            "Panel Sayısı (Adet)",
+            "Kurulu Güç (kWp)"
+        ]].round(2),
+        hide_index=True,
+        use_container_width=True
+    )
+
+    # 57. Adım - Çatı geometrilerinin görselleştirilmesi
+
+    st.subheader("5. Çatı Geometrisi ve Panel Yerleşim Analizi")
+
+    fig_cati = go.Figure()
+
+    cati_renkleri = {
+        "Ana Çatı": "#3B82F6",
+        "Arka Çıkıntı 18m": "#F59E0B",
+        "Arka Çıkıntı 21m": "#EF4444",
+        "Ön Alçak Kademe 1": "#10B981",
+        "Ön Alçak Kademe 2": "#A855F7"
+    }
+
+    for cati_adi, geometri in kblok_cati_poligonlari.items():
+
+        poligonlar = (
+            list(geometri.geoms)
+            if geometri.geom_type == "MultiPolygon"
+            else [geometri]
+        )
+
+        for poligon in poligonlar:
+            x, y = poligon.exterior.xy
+
+            fig_cati.add_trace(go.Scatter(
+                x=list(x),
+                y=list(y),
+                mode="lines",
+                fill="toself",
+                name=cati_adi,
+                line=dict(
+                    color=cati_renkleri[cati_adi],
+                    width=2
+                ),
+                fillcolor=cati_renkleri[cati_adi],
+                opacity=0.45,
+                showlegend=True
+            ))
+
+    fig_cati.update_layout(
+        title="K Blok - Çatı Bölümlerinin Üstten Görünümü",
+        template="plotly_white",
+        height=650,
+        xaxis_title="X (m)",
+        yaxis_title="Y (m)",
+        xaxis=dict(scaleanchor="y", scaleratio=1),
+        legend=dict(orientation="h", y=1.08),
+        margin=dict(l=40, r=30, t=90, b=40)
+    )
+
+    # 57. Adım - Çatı grafiğini ortala ve yakınlaştır
+    tum_x = []
+    tum_y = []
+
+    for geometri in kblok_cati_poligonlari.values():
+        min_x, min_y, max_x, max_y = geometri.bounds
+        tum_x.extend([min_x, max_x])
+        tum_y.extend([min_y, max_y])
+
+    x_min, x_max = min(tum_x), max(tum_x)
+    y_min, y_max = min(tum_y), max(tum_y)
+
+    merkez_x = (x_min + x_max) / 2
+    merkez_y = (y_min + y_max) / 2
+
+    genislik = x_max - x_min
+    yukseklik = y_max - y_min
+
+    # Eşit ölçek için ortak görünüm aralığı
+    gorunum_boyutu = max(genislik, yukseklik) * 1.15
+
+    fig_cati.update_xaxes(
+        range=[
+            merkez_x - gorunum_boyutu / 2,
+            merkez_x + gorunum_boyutu / 2
+        ],
+        constrain="domain"
+    )
+
+    fig_cati.update_yaxes(
+        range=[
+            merkez_y - gorunum_boyutu / 2,
+            merkez_y + gorunum_boyutu / 2
+        ],
+        scaleanchor="x",
+        scaleratio=1
+    )
+
+
+    st.plotly_chart(
+        fig_cati,
+        use_container_width=True
+    )
+    # 58. Adım - Çatı kenar güvenlik boşluğu analizi
+
+    st.subheader("6. Panel Yerleşimi - Çatı Kenar Boşlukları")
+
+    kenar_boslugu = st.slider(
+        "Çatı kenarlarından bırakılacak boşluk (m)",
+        min_value=0.0,
+        max_value=2.0,
+        value=1.0,
+        step=0.1,
+        key="ges_kenar_boslugu"
+    )
+
+    guvenli_cati_poligonlari = {}
+    guvenli_alan_sonuclari = []
+
+    for cati_adi, poligon in kblok_cati_poligonlari.items():
+
+        guvenli_poligon = poligon.buffer(-kenar_boslugu)
+
+        guvenli_cati_poligonlari[cati_adi] = guvenli_poligon
+
+        guvenli_alan_sonuclari.append({
+            "Çatı Bölümü": cati_adi,
+            "Brüt Alan (m²)": poligon.area,
+            "Kenar Boşluğu (m)": kenar_boslugu,
+            "Kenar Boşluğu Sonrası Alan (m²)": guvenli_poligon.area
+        })
+
+    guvenli_alan_df = pd.DataFrame(guvenli_alan_sonuclari)
+
+    st.dataframe(
+        guvenli_alan_df.round(2),
+        hide_index=True,
+        use_container_width=True
+    )
+
+    st.caption(
+        "Bu alanlar yalnızca çatı kenar boşluğu dikkate alınarak "
+        "hesaplanmıştır. Bakım yolları, itfaiye erişimi ve çatı "
+        "ekipmanlarının çevresindeki boşluklar henüz düşülmemiştir."
+    )
+
+    # 58. Adım - Bakım yolları için ön yerleşim senaryosu
+    erisim_bolumu = "Arka Çıkıntı 21m"
+    erisim_yuksekligi = 21.0
+
+    st.subheader("7. Çatı Bakım Yolları - Ön Planlama")
+
+    bakim_yolu_genisligi = st.slider(
+        "Bakım yolu genişliği - taslak senaryo (m)",
+        min_value=0.8,
+        max_value=2.0,
+        value=1.0,
+        step=0.1,
+        key="ges_bakim_yolu"
+    )
+
+    from shapely.geometry import LineString
+
+    bakim_yolu_poligonlari = {}
+    bakim_alan_sonuclari = []
+
+    for cati_adi, guvenli_poligon in guvenli_cati_poligonlari.items():
+
+        if guvenli_poligon.is_empty:
+            continue
+
+        # Çatının uzun doğrultusunu bul
+        dikdortgen = guvenli_poligon.minimum_rotated_rectangle
+        koseler = list(dikdortgen.exterior.coords)[:4]
+
+        kenarlar = [
+            (
+                koseler[i],
+                koseler[(i + 1) % 4]
+            )
+            for i in range(4)
+        ]
+
+        uzun_kenar = max(
+            kenarlar,
+            key=lambda k: (
+                (k[1][0] - k[0][0]) ** 2
+                + (k[1][1] - k[0][1]) ** 2
+            )
+        )
+
+        dx = uzun_kenar[1][0] - uzun_kenar[0][0]
+        dy = uzun_kenar[1][1] - uzun_kenar[0][1]
+        uzunluk = (dx ** 2 + dy ** 2) ** 0.5
+
+        ux, uy = dx / uzunluk, dy / uzunluk
+        merkez = guvenli_poligon.centroid
+
+        yol_ekseni = LineString([
+            (merkez.x - ux * uzunluk, merkez.y - uy * uzunluk),
+            (merkez.x + ux * uzunluk, merkez.y + uy * uzunluk)
+        ])
+
+        bakim_yolu = yol_ekseni.buffer(
+            bakim_yolu_genisligi / 2,
+            cap_style=2
+        ).intersection(guvenli_poligon)
+
+        bakim_yolu_poligonlari[cati_adi] = bakim_yolu
+
+        bakim_alan_sonuclari.append({
+            "Çatı Bölümü": cati_adi,
+            "Kenar Boşluğu Sonrası Alan (m²)": guvenli_poligon.area,
+            "Taslak Bakım Yolu Alanı (m²)": bakim_yolu.area,
+            "Bakım Yolu Sonrası Alan (m²)": (
+                guvenli_poligon.area - bakim_yolu.area
+            )
+        })
+
+    bakim_alan_df = pd.DataFrame(bakim_alan_sonuclari)
+
+    st.dataframe(
+        bakim_alan_df.round(2),
+        hide_index=True,
+        use_container_width=True
+    )
+
+    st.caption(
+        "Bakım yolları çatıların uzun doğrultusunda oluşturulmuş "
+        "taslak koridorlardır. Gerçek erişim noktaları, itfaiye "
+        "güzergâhları ve ekipman konumları henüz doğrulanmamıştır."
+    )
+
+    # 58. Adım - Bakım yollarının çatı planında gösterilmesi
+
+    st.subheader("8. Çatı Güvenlik Boşlukları ve Bakım Yolları")
+
+    fig_bakim = go.Figure()
+    gosterilen_etiketler = set()
+
+    def geometri_ciz(geometri, renk, ad, dolgu=True):
+        if geometri.is_empty:
+            return
+
+        if geometri.geom_type == "Polygon":
+            poligonlar = [geometri]
+        elif geometri.geom_type == "MultiPolygon":
+            poligonlar = list(geometri.geoms)
+        else:
+            return
+
+        for i, poligon in enumerate(poligonlar):
+            x, y = poligon.exterior.xy
+
+            fig_bakim.add_trace(go.Scatter(
+                x=list(x),
+                y=list(y),
+                mode="lines",
+                fill="toself" if dolgu else "none",
+                fillcolor=renk,
+                line=dict(
+                    color=renk,
+                    width=2
+                ),
+                name=ad,
+                legendgroup=ad,
+                showlegend=(ad not in gosterilen_etiketler and i == 0),
+                hovertemplate=ad + "<extra></extra>"
+            ))
+            gosterilen_etiketler.add(ad)
+
+    # 1. Brüt çatı sınırları
+    for ad, poligon in kblok_cati_poligonlari.items():
+        geometri_ciz(
+            poligon,
+            "rgba(150,150,150,0.30)",
+            "Brüt Çatı",
+            True
+        )
+
+    # 2. Kenar boşluğu sonrası güvenli alanlar
+    for ad, poligon in guvenli_cati_poligonlari.items():
+        geometri_ciz(
+            poligon,
+            "rgba(34,197,94,0.55)",
+            "Kenar Boşluğu Sonrası Alan",
+            True
+        )
+
+    # 3. Bakım yolları
+    for ad, poligon in bakim_yolu_poligonlari.items():
+        geometri_ciz(
+            poligon,
+            "rgba(239,68,68,0.85)",
+            "Bakım Yolu",
+            True
+        )
+
+    # 4. Çatı dış sınırlarını belirginleştir
+    for ad, poligon in kblok_cati_poligonlari.items():
+        geometri_ciz(
+            poligon,
+            "rgba(30,41,59,1)",
+            "Çatı Dış Sınırı",
+            False
+        )
+
+    # Eksenleri eşit ölçekle göster
+    fig_bakim.update_layout(
+        title="K Blok - Çatı Bakım ve Güvenlik Planı",
+        template="plotly_white",
+        height=650,
+        xaxis_title="X (m)",
+        yaxis_title="Y (m)",
+        xaxis=dict(
+            scaleanchor="y",
+            scaleratio=1
+        ),
+        legend=dict(
+            orientation="h",
+            y=1.12
+        ),
+        margin=dict(l=40, r=30, t=100, b=40)
+    )
+        # Çatıya erişimin bulunduğu bölümü temsili olarak işaretle
+    erisim_merkezi = kblok_cati_poligonlari[erisim_bolumu].centroid
+
+    fig_bakim.add_trace(go.Scatter(
+        x=[erisim_merkezi.x],
+        y=[erisim_merkezi.y],
+        mode="markers+text",
+        marker=dict(size=14, color="#2563EB", symbol="circle"),
+        text=["Çatı Çıkış Bölgesi"],
+        textposition="top center",
+        name="Çatı Çıkış Bölgesi",
+        showlegend=True
+    ))
+
+    # Arka Çıkıntılar ile Ana Çatı arasındaki olası geçiş
+    from shapely.ops import nearest_points
+
+    arka_cati = kblok_cati_poligonlari["Arka Çıkıntı 21m"]
+    ana_cati = kblok_cati_poligonlari["Ana Çatı"]
+
+    nokta1, nokta2 = nearest_points(arka_cati, ana_cati)
+
+    fig_bakim.add_trace(go.Scatter(
+        x=[nokta1.x, nokta2.x],
+        y=[nokta1.y, nokta2.y],
+        mode="lines+markers",
+        line=dict(color="#F97316", width=3, dash="dash"),
+        marker=dict(size=10, color="#F97316"),
+        name="Olası Geçiş - Doğrulanmadı"
+    ))
+
+    # 58. Adım - Çatılar arası yükseklik farkı kontrolü
+
+    ana_cati_yukseklik = 15.0
+    arka_cati_yukseklikleri = (18.0, 21.0)
+
+    st.write(
+        "Ana Çatı yüksekliği:",
+        f"{ana_cati_yukseklik:.1f} m"
+    )
+
+    for yukseklik in arka_cati_yukseklikleri:
+        fark = abs(yukseklik - ana_cati_yukseklik)
+
+        st.write(
+            f"Arka Çıkıntı ({yukseklik:.1f} m) ile "
+            f"Ana Çatı arasındaki yükseklik farkı: "
+            f"{fark:.1f} m"
+        )
+
+    st.plotly_chart(
+        fig_bakim,
+        use_container_width=True
+    )
+
+    st.caption(
+        "Kırmızı alanlar taslak bakım koridorlarını, "
+        "yeşil alanlar kenar boşluğu sonrası kalan bölgeleri gösterir. "
+        "Gerçek çatı erişimi ve itfaiye yolları henüz doğrulanmamıştır."
+    )
+    # 59. Adım - GES panel yerleşim planı
+
+    st.subheader("9. Çatı GES Panel Yerleşim Planı")
+
+    fig_panel = go.Figure()
+    for cati_adi, poligon in kblok_cati_poligonlari.items():
+        x, y = poligon.exterior.xy
+
+        fig_panel.add_trace(go.Scatter(
+            x=list(x),
+            y=list(y),
+            mode="lines",
+            fill="toself",
+            name=cati_adi
+        ))
+
+    fig_panel.update_layout(
+        title="K Blok Çatı GES Panel Yerleşim Planı",
+        xaxis_title="X (m)",
+        yaxis_title="Y (m)",
+        yaxis_scaleanchor="x",
+        height=650,
+        margin=dict(l=40, r=40, t=60, b=40)
+    )
+
+    st.plotly_chart(
+        fig_panel,
+        use_container_width=True
+    )
+    # 60. Adım - GES panel yerleşimi için çatı alanı
+
+    st.subheader("10. GES Panel Yerleşim Alanı")
+
+    panel_catisi = kblok_cati_poligonlari["Arka Çıkıntı 18m"]
+
+    st.write("Panel yerleşimi için seçilen çatı: Arka Çıkıntı 18m")
+    st.write(f"Çatı alanı: {panel_catisi.area:.2f} m²")
+        # 61. Adım - GES panel teknik özellikleri
+
+    st.subheader("11. GES Panel Teknik Özellikleri")
+
+    panel_uzunluk = 1.72       # metre
+    panel_genislik = 1.13      # metre
+    panel_guc = 430            # Wp
+
+    panel_alan = panel_uzunluk * panel_genislik
+
+    st.write(f"Panel uzunluğu: {panel_uzunluk:.2f} m")
+    st.write(f"Panel genişliği: {panel_genislik:.2f} m")
+    st.write(f"Tek panel alanı: {panel_alan:.2f} m²")
+    st.write(f"Panel gücü: {panel_guc} Wp")
+        # 62. Adım - Panel yerleşimi için çatı geometrisi
+
+    st.subheader("12. GES Panel Yerleşim Geometrisi")
+
+    minx, miny, maxx, maxy = panel_catisi.bounds
+
+    cati_genislik = maxx - minx
+    cati_uzunluk = maxy - miny
+
+    st.write(f"Çatının X yönündeki sınır genişliği: {cati_genislik:.2f} m")
+    st.write(f"Çatının Y yönündeki sınır uzunluğu: {cati_uzunluk:.2f} m")
+        # 63. Adım - GES panel yerleşimi (ilk deneme)
+
+    from shapely.geometry import box
+
+    st.subheader("13. GES Panel Yerleşimi")
+
+    panel_poligonlari = []
+
+    x = minx
+
+    while x + panel_genislik <= maxx:
+        y = miny
+
+        while y + panel_uzunluk <= maxy:
+
+            panel = box(
+                x,
+                y,
+                x + panel_genislik,
+                y + panel_uzunluk
+            )
+
+            if panel_catisi.buffer(-0.50).covers(panel):
+               panel_poligonlari.append(panel)
+
+            y += panel_uzunluk + 0.02
+
+        x += panel_genislik + 0.02
+
+    panel_sayisi = len(panel_poligonlari)
+    toplam_guc_kwp = panel_sayisi * panel_guc / 1000
+
+    st.write(f"Yerleştirilen panel sayısı: {panel_sayisi}")
+    st.write(f"Toplam kurulu güç: {toplam_guc_kwp:.2f} kWp")
+        # 64. Adım - GES panellerinin çatı üzerinde gösterimi
+
+    st.subheader("14. GES Panel Yerleşim Görseli")
+
+    fig_ges = go.Figure()
+
+    # Çatı sınırları
+    cati_x, cati_y = panel_catisi.exterior.xy
+
+    fig_ges.add_trace(go.Scatter(
+        x=list(cati_x),
+        y=list(cati_y),
+        mode="lines",
+        fill="toself",
+        fillcolor="rgba(180,180,180,0.3)",
+        line=dict(color="black", width=2),
+        name="18 m Çatı"
+    ))
+
+    # Güneş panelleri
+    for i, panel in enumerate(panel_poligonlari):
+        px, py = panel.exterior.xy
+
+        fig_ges.add_trace(go.Scatter(
+            x=list(px),
+            y=list(py),
+            mode="lines",
+            fill="toself",
+            fillcolor="rgba(30,100,220,0.8)",
+            line=dict(color="white", width=1),
+            name="Güneş Paneli",
+            showlegend=(i == 0)
+        ))
+
+    fig_ges.update_layout(
+        title=f"18 m Çatı – {panel_sayisi} Panel / {toplam_guc_kwp:.2f} kWp",
+        xaxis_title="X (m)",
+        yaxis_title="Y (m)",
+        yaxis_scaleanchor="x",
+        height=650
+    )
+
+    st.plotly_chart(fig_ges, use_container_width=True)
+        # 67. Adım - GES panel yerleşim özeti
+
+    st.subheader("15. GES Panel Yerleşim Özeti")
+
+    import pandas as pd
+
+    panel_ozet = pd.DataFrame({
+        "Parametre": [
+            "Çatı Bölümü",
+            "Çatı Alanı",
+            "Panel Sayısı",
+            "Tek Panel Gücü",
+            "Toplam Kurulu Güç",
+            "Çatı Kenar Boşluğu",
+            "Paneller Arası Boşluk"
+        ],
+        "Değer": [
+            "Arka Çıkıntı 18m",
+            f"{panel_catisi.area:.2f} m²",
+            panel_sayisi,
+            f"{panel_guc} Wp",
+            f"{toplam_guc_kwp:.2f} kWp",
+            "0.50 m",
+            "0.02 m"
+        ]
+    })
+
+    st.dataframe(panel_ozet, use_container_width=True, hide_index=True)
+        # 68. Adım - Ana çatı GES alanı
+
+    st.subheader("16. Ana Çatı GES Alanı")
+
+    ana_cati = kblok_cati_poligonlari["Ana Çatı"]
+
+    st.write(f"Ana çatı alanı: {ana_cati.area:.2f} m²")
+
+    ana_minx, ana_miny, ana_maxx, ana_maxy = ana_cati.bounds
+
+    st.write(f"X yönündeki sınır genişliği: {ana_maxx - ana_minx:.2f} m")
+    st.write(f"Y yönündeki sınır uzunluğu: {ana_maxy - ana_miny:.2f} m")
+        # 69. Adım - Ana çatı GES panel yerleşimi
+
+    st.subheader("17. Ana Çatı GES Panel Yerleşimi")
+
+    ana_panel_poligonlari = []
+
+    ana_x = ana_minx
+
+    # Çatı kenarlarından 50 cm boşluk
+    ana_guvenli_alan = ana_cati.buffer(-0.50)
+
+    while ana_x + panel_genislik <= ana_maxx:
+        ana_y = ana_miny
+
+        while ana_y + panel_uzunluk <= ana_maxy:
+
+            ana_panel = box(
+                ana_x,
+                ana_y,
+                ana_x + panel_genislik,
+                ana_y + panel_uzunluk
+            )
+
+            if ana_guvenli_alan.covers(ana_panel):
+                ana_panel_poligonlari.append(ana_panel)
+
+            ana_y += panel_uzunluk + 0.02
+
+        ana_x += panel_genislik + 0.02
+
+    ana_panel_sayisi = len(ana_panel_poligonlari)
+    ana_toplam_guc_kwp = ana_panel_sayisi * panel_guc / 1000
+
+    st.write(f"Ana çatı panel sayısı: {ana_panel_sayisi}")
+    st.write(f"Ana çatı toplam kurulu güç: {ana_toplam_guc_kwp:.2f} kWp")
+        # 70. Adım - Ana çatı yatay panel yerleşimi
+
+    st.subheader("18. Ana Çatı Panel Yönü Karşılaştırması")
+
+    ana_yatay_paneller = []
+
+    yatay_genislik = panel_uzunluk
+    yatay_uzunluk = panel_genislik
+
+    x = ana_minx
+
+    while x + yatay_genislik <= ana_maxx:
+        y = ana_miny
+
+        while y + yatay_uzunluk <= ana_maxy:
+
+            panel = box(
+                x,
+                y,
+                x + yatay_genislik,
+                y + yatay_uzunluk
+            )
+
+            if ana_guvenli_alan.covers(panel):
+                ana_yatay_paneller.append(panel)
+
+            y += yatay_uzunluk + 0.02
+
+        x += yatay_genislik + 0.02
+
+    ana_yatay_sayi = len(ana_yatay_paneller)
+    ana_yatay_guc = ana_yatay_sayi * panel_guc / 1000
+
+    st.write(f"Dikey yerleşim: {ana_panel_sayisi} panel")
+    st.write(f"Yatay yerleşim: {ana_yatay_sayi} panel")
+    st.write(f"Yatay yerleşim kurulu güç: {ana_yatay_guc:.2f} kWp")
+        # 71. Adım - Ana çatı panel yerleşim açılarının karşılaştırılması
+
+    from shapely.affinity import rotate
+
+    st.subheader("19. Ana Çatı Panel Yerleşim Açısı Karşılaştırması")
+
+    aci_sonuclari = []
+
+    for aci in [0, 15, 30, 45, 60, 75, 90]:
+
+        yerlestirilen = []
+        x = ana_minx - 5
+
+        while x + panel_genislik <= ana_maxx + 5:
+            y = ana_miny - 5
+
+            while y + panel_uzunluk <= ana_maxy + 5:
+
+                panel = box(
+                    x,
+                    y,
+                    x + panel_genislik,
+                    y + panel_uzunluk
+                )
+
+                panel = rotate(
+                    panel,
+                    aci,
+                    origin="center",
+                    use_radians=False
+                )
+
+                if ana_guvenli_alan.covers(panel):
+                    yerlestirilen.append(panel)
+
+                y += panel_uzunluk + 0.02
+
+            x += panel_genislik + 0.02
+
+        adet = len(yerlestirilen)
+
+        aci_sonuclari.append({
+            "Açı (°)": aci,
+            "Panel Sayısı": adet,
+            "Kurulu Güç (kWp)": round(adet * panel_guc / 1000, 2)
+        })
+
+    aci_df = pd.DataFrame(aci_sonuclari)
+
+    st.dataframe(aci_df, use_container_width=True, hide_index=True)
+        # 72. Adım - En iyi yerleşim açısının belirlenmesi
+
+    st.subheader("20. Ana Çatı En İyi Yerleşim Açısı")
+
+    en_iyi_sonuc = aci_df.loc[aci_df["Panel Sayısı"].idxmax()]
+
+    en_iyi_aci = int(en_iyi_sonuc["Açı (°)"])
+    en_iyi_panel_sayisi = int(en_iyi_sonuc["Panel Sayısı"])
+
+    st.write(f"İlk taramada en iyi açı: {en_iyi_aci}°")
+    st.write(f"İlk taramada panel sayısı: {en_iyi_panel_sayisi}")
+    st.info("Bu sonuç ön taramadır. Döndürülmüş yerleşim geometrisi henüz doğrulanmadı.")
+        # 73. Adım - 75 derece döndürülmüş panel yerleşimi
+
+    st.subheader("21. Ana Çatı 75° Panel Yerleşimi")
+
+    from shapely.affinity import rotate
+
+    ana_panel_75 = []
+
+    # Güvenli çatı alanını ters yönde döndür
+    donmus_cati = rotate(
+        ana_guvenli_alan,
+        -75,
+        origin=(0, 0),
+        use_radians=False
+    )
+
+    dminx, dminy, dmaxx, dmaxy = donmus_cati.bounds
+
+    x = dminx
+
+    while x + panel_genislik <= dmaxx:
+        y = dminy
+
+        while y + panel_uzunluk <= dmaxy:
+
+            panel = box(
+                x,
+                y,
+                x + panel_genislik,
+                y + panel_uzunluk
+            )
+
+            if donmus_cati.covers(panel):
+
+                panel_75 = rotate(
+                    panel,
+                    75,
+                    origin=(0, 0),
+                    use_radians=False
+                )
+
+                ana_panel_75.append(panel_75)
+
+            y += panel_uzunluk + 0.02
+
+        x += panel_genislik + 0.02
+
+    ana_75_sayi = len(ana_panel_75)
+    ana_75_guc = ana_75_sayi * panel_guc / 1000
+
+    st.write(f"75° yerleşim panel sayısı: {ana_75_sayi}")
+    st.write(f"Toplam kurulu güç: {ana_75_guc:.2f} kWp")
+        # 74. Adım - Ana çatı 75 derece panel yerleşim görseli
+
+    st.subheader("22. Ana Çatı 75° Panel Yerleşim Görseli")
+
+    fig_ana_75 = go.Figure()
+
+    # Ana çatı sınırı
+    cx, cy = ana_cati.exterior.xy
+
+    fig_ana_75.add_trace(go.Scatter(
+        x=list(cx),
+        y=list(cy),
+        mode="lines",
+        fill="toself",
+        fillcolor="rgba(180,180,180,0.3)",
+        line=dict(color="black", width=2),
+        name="15 m Ana Çatı"
+    ))
+
+    # 75 derece döndürülmüş paneller
+    for i, panel in enumerate(ana_panel_75):
+        px, py = panel.exterior.xy
+
+        fig_ana_75.add_trace(go.Scatter(
+            x=list(px),
+            y=list(py),
+            mode="lines",
+            fill="toself",
+            fillcolor="rgba(30,100,220,0.8)",
+            line=dict(color="white", width=0.5),
+            name="Güneş Paneli",
+            showlegend=(i == 0)
+        ))
+
+    fig_ana_75.update_layout(
+        title=f"15 m Ana Çatı – {ana_75_sayi} Panel / {ana_75_guc:.2f} kWp",
+        xaxis_title="X (m)",
+        yaxis_title="Y (m)",
+        yaxis_scaleanchor="x",
+        height=700
+    )
+
+    st.plotly_chart(fig_ana_75, use_container_width=True)
+                

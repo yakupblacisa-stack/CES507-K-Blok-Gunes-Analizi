@@ -4752,71 +4752,9 @@ with kademe4:
     st.write(f"Dikey yerleşim: {ana_panel_sayisi} panel")
     st.write(f"Yatay yerleşim: {ana_yatay_sayi} panel")
     st.write(f"Yatay yerleşim kurulu güç: {ana_yatay_guc:.2f} kWp")
-        # 71. Adım - Ana çatı panel yerleşim açılarının karşılaştırılması
-
-    from shapely.affinity import rotate
-
-    st.subheader("19. Ana Çatı Panel Yerleşim Açısı Karşılaştırması")
-
-    aci_sonuclari = []
-
-    for aci in [0, 15, 30, 45, 60, 75, 90]:
-
-        yerlestirilen = []
-        x = ana_minx - 5
-
-        while x + panel_genislik <= ana_maxx + 5:
-            y = ana_miny - 5
-
-            while y + panel_uzunluk <= ana_maxy + 5:
-
-                panel = box(
-                    x,
-                    y,
-                    x + panel_genislik,
-                    y + panel_uzunluk
-                )
-
-                panel = rotate(
-                    panel,
-                    aci,
-                    origin="center",
-                    use_radians=False
-                )
-
-                if ana_guvenli_alan.covers(panel):
-                    yerlestirilen.append(panel)
-
-                y += panel_uzunluk + 0.02
-
-            x += panel_genislik + 0.02
-
-        adet = len(yerlestirilen)
-
-        aci_sonuclari.append({
-            "Açı (°)": aci,
-            "Panel Sayısı": adet,
-            "Kurulu Güç (kWp)": round(adet * panel_guc / 1000, 2)
-        })
-
-    aci_df = pd.DataFrame(aci_sonuclari)
-
-    st.dataframe(aci_df, use_container_width=True, hide_index=True)
-        # 72. Adım - En iyi yerleşim açısının belirlenmesi
-
-    st.subheader("20. Ana Çatı En İyi Yerleşim Açısı")
-
-    en_iyi_sonuc = aci_df.loc[aci_df["Panel Sayısı"].idxmax()]
-
-    en_iyi_aci = int(en_iyi_sonuc["Açı (°)"])
-    en_iyi_panel_sayisi = int(en_iyi_sonuc["Panel Sayısı"])
-
-    st.write(f"İlk taramada en iyi açı: {en_iyi_aci}°")
-    st.write(f"İlk taramada panel sayısı: {en_iyi_panel_sayisi}")
-    st.info("Bu sonuç ön taramadır. Döndürülmüş yerleşim geometrisi henüz doğrulanmadı.")
         # 73. Adım - 75 derece döndürülmüş panel yerleşimi
 
-    st.subheader("21. Ana Çatı 75° Panel Yerleşimi")
+    st.subheader("21. Ana Çatı 71° Panel Yerleşimi")
 
     from shapely.affinity import rotate
 
@@ -4825,7 +4763,7 @@ with kademe4:
     # Güvenli çatı alanını ters yönde döndür
     donmus_cati = rotate(
         ana_guvenli_alan,
-        -75,
+        -71,
         origin=(0, 0),
         use_radians=False
     )
@@ -4850,7 +4788,7 @@ with kademe4:
 
                 panel_75 = rotate(
                     panel,
-                    75,
+                    71,
                     origin=(0, 0),
                     use_radians=False
                 )
@@ -4864,11 +4802,11 @@ with kademe4:
     ana_75_sayi = len(ana_panel_75)
     ana_75_guc = ana_75_sayi * panel_guc / 1000
 
-    st.write(f"75° yerleşim panel sayısı: {ana_75_sayi}")
+    st.write(f"71° yerleşim panel sayısı: {ana_75_sayi}")
     st.write(f"Toplam kurulu güç: {ana_75_guc:.2f} kWp")
         # 74. Adım - Ana çatı 75 derece panel yerleşim görseli
 
-    st.subheader("22. Ana Çatı 75° Panel Yerleşim Görseli")
+    st.subheader("22. Ana Çatı 71° Panel Yerleşim Görseli")
 
     fig_ana_75 = go.Figure()
 
@@ -4911,7 +4849,7 @@ with kademe4:
     st.plotly_chart(fig_ana_75, use_container_width=True)
         # 75. Adım - 18 m arka çıkıntı 75 derece panel yerleşimi
 
-    st.subheader("23. Arka Çıkıntı 18 m – 75° Panel Yerleşimi")
+    st.subheader("23. Arka Çıkıntı 18 m – 71° Panel Yerleşimi")
 
     arka_18_panel_75 = []
 
@@ -4919,7 +4857,7 @@ with kademe4:
 
     arka_18_donmus_cati = rotate(
         arka_18_guvenli_alan,
-        -75,
+        -71,
         origin=(0, 0),
         use_radians=False
     )
@@ -4944,7 +4882,7 @@ with kademe4:
 
                 donmus_panel = rotate(
                     panel,
-                    75,
+                    71,
                     origin=(0, 0),
                     use_radians=False
                 )
@@ -4960,9 +4898,9 @@ with kademe4:
 
     st.write(f"18 m çatı panel sayısı: {arka_18_sayi}")
     st.write(f"Toplam kurulu güç: {arka_18_guc:.2f} kWp")
-        # 76. Adım - 18 m çatı 75° panel yerleşim görseli
+        # 76. Adım - 18 m çatı 71° panel yerleşim görseli
 
-    st.subheader("24. Arka Çıkıntı 18 m – 75° Panel Yerleşim Görseli")
+    st.subheader("24. Arka Çıkıntı 18 m – 71° Panel Yerleşim Görseli")
 
     fig_arka_18_75 = go.Figure()
 
@@ -4979,7 +4917,7 @@ with kademe4:
         name="18 m Çatı"
     ))
 
-    # 75° ile yerleştirilen 18 paneli çiz
+    # 71° ile yerleştirilen 18 paneli çiz
     for i, panel in enumerate(arka_18_panel_75):
         px, py = panel.exterior.xy
 
@@ -5104,7 +5042,7 @@ with kademe4:
     @st.cache_data(show_spinner=False)
     def yerlesim_acisi_tarama(cati_wkt, p_gen, p_uzn, aralik=0.02, kenar=0.50):
         # Her açı için: güvenli alanı -açı döndür, düz ızgara kur,
-        # tamamen içeride kalan panelleri say (75° bölümündeki yöntemin aynısı)
+        # tamamen içeride kalan panelleri say (71° bölümündeki yöntemin aynısı)
         cati = wkt.loads(cati_wkt)
         guvenli = cati.buffer(-kenar)
         sonuc = []

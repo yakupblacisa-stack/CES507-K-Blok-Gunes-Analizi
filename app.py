@@ -9,7 +9,7 @@ import altair as alt
 import numpy as np
 import plotly.graph_objects as go
 import io
-from shapely.geometry import Polygon, Point
+from shapely.geometry import Polygon, Point, box
 from shapely.affinity import translate
 from shapely.ops import unary_union
 import xml.etree.ElementTree as ET
@@ -4669,111 +4669,6 @@ with kademe4:
 
     st.write(f"Çatının X yönündeki sınır genişliği: {cati_genislik:.2f} m")
     st.write(f"Çatının Y yönündeki sınır uzunluğu: {cati_uzunluk:.2f} m")
-        # 63. Adım - GES panel yerleşimi (ilk deneme)
-
-    from shapely.geometry import box
-
-    st.subheader("13. GES Panel Yerleşimi")
-
-    panel_poligonlari = []
-
-    x = minx
-
-    while x + panel_genislik <= maxx:
-        y = miny
-
-        while y + panel_uzunluk <= maxy:
-
-            panel = box(
-                x,
-                y,
-                x + panel_genislik,
-                y + panel_uzunluk
-            )
-
-            if panel_catisi.buffer(-0.50).covers(panel):
-               panel_poligonlari.append(panel)
-
-            y += panel_uzunluk + 0.02
-
-        x += panel_genislik + 0.02
-
-    panel_sayisi = len(panel_poligonlari)
-    toplam_guc_kwp = panel_sayisi * panel_guc / 1000
-
-    st.write(f"Yerleştirilen panel sayısı: {panel_sayisi}")
-    st.write(f"Toplam kurulu güç: {toplam_guc_kwp:.2f} kWp")
-        # 64. Adım - GES panellerinin çatı üzerinde gösterimi
-
-    st.subheader("14. GES Panel Yerleşim Görseli")
-
-    fig_ges = go.Figure()
-
-    # Çatı sınırları
-    cati_x, cati_y = panel_catisi.exterior.xy
-
-    fig_ges.add_trace(go.Scatter(
-        x=list(cati_x),
-        y=list(cati_y),
-        mode="lines",
-        fill="toself",
-        fillcolor="rgba(180,180,180,0.3)",
-        line=dict(color="black", width=2),
-        name="18 m Çatı"
-    ))
-
-    # Güneş panelleri
-    for i, panel in enumerate(panel_poligonlari):
-        px, py = panel.exterior.xy
-
-        fig_ges.add_trace(go.Scatter(
-            x=list(px),
-            y=list(py),
-            mode="lines",
-            fill="toself",
-            fillcolor="rgba(30,100,220,0.8)",
-            line=dict(color="white", width=1),
-            name="Güneş Paneli",
-            showlegend=(i == 0)
-        ))
-
-    fig_ges.update_layout(
-        title=f"18 m Çatı – {panel_sayisi} Panel / {toplam_guc_kwp:.2f} kWp",
-        xaxis_title="X (m)",
-        yaxis_title="Y (m)",
-        yaxis_scaleanchor="x",
-        height=650
-    )
-
-    st.plotly_chart(fig_ges, use_container_width=True)
-        # 67. Adım - GES panel yerleşim özeti
-
-    st.subheader("15. GES Panel Yerleşim Özeti")
-
-    import pandas as pd
-
-    panel_ozet = pd.DataFrame({
-        "Parametre": [
-            "Çatı Bölümü",
-            "Çatı Alanı",
-            "Panel Sayısı",
-            "Tek Panel Gücü",
-            "Toplam Kurulu Güç",
-            "Çatı Kenar Boşluğu",
-            "Paneller Arası Boşluk"
-        ],
-        "Değer": [
-            "Arka Çıkıntı 18m",
-            f"{panel_catisi.area:.2f} m²",
-            panel_sayisi,
-            f"{panel_guc} Wp",
-            f"{toplam_guc_kwp:.2f} kWp",
-            "0.50 m",
-            "0.02 m"
-        ]
-    })
-
-    st.dataframe(panel_ozet, use_container_width=True, hide_index=True)
         # 68. Adım - Ana çatı GES alanı
 
     st.subheader("16. Ana Çatı GES Alanı")
@@ -5014,4 +4909,102 @@ with kademe4:
     )
 
     st.plotly_chart(fig_ana_75, use_container_width=True)
+        # 75. Adım - 18 m arka çıkıntı 75 derece panel yerleşimi
+
+    st.subheader("23. Arka Çıkıntı 18 m – 75° Panel Yerleşimi")
+
+    arka_18_panel_75 = []
+
+    arka_18_guvenli_alan = panel_catisi.buffer(-0.50)
+
+    arka_18_donmus_cati = rotate(
+        arka_18_guvenli_alan,
+        -75,
+        origin=(0, 0),
+        use_radians=False
+    )
+
+    a_minx, a_miny, a_maxx, a_maxy = arka_18_donmus_cati.bounds
+
+    x = a_minx
+
+    while x + panel_genislik <= a_maxx:
+        y = a_miny
+
+        while y + panel_uzunluk <= a_maxy:
+
+            panel = box(
+                x,
+                y,
+                x + panel_genislik,
+                y + panel_uzunluk
+            )
+
+            if arka_18_donmus_cati.covers(panel):
+
+                donmus_panel = rotate(
+                    panel,
+                    75,
+                    origin=(0, 0),
+                    use_radians=False
+                )
+
+                arka_18_panel_75.append(donmus_panel)
+
+            y += panel_uzunluk + 0.02
+
+        x += panel_genislik + 0.02
+
+    arka_18_sayi = len(arka_18_panel_75)
+    arka_18_guc = arka_18_sayi * panel_guc / 1000
+
+    st.write(f"18 m çatı panel sayısı: {arka_18_sayi}")
+    st.write(f"Toplam kurulu güç: {arka_18_guc:.2f} kWp")
+        # 76. Adım - 18 m çatı 75° panel yerleşim görseli
+
+    st.subheader("24. Arka Çıkıntı 18 m – 75° Panel Yerleşim Görseli")
+
+    fig_arka_18_75 = go.Figure()
+
+    # 18 m çatının sınırlarını çiz
+    cati_x, cati_y = panel_catisi.exterior.xy
+
+    fig_arka_18_75.add_trace(go.Scatter(
+        x=list(cati_x),
+        y=list(cati_y),
+        mode="lines",
+        fill="toself",
+        fillcolor="rgba(180,180,180,0.3)",
+        line=dict(color="black", width=2),
+        name="18 m Çatı"
+    ))
+
+    # 75° ile yerleştirilen 18 paneli çiz
+    for i, panel in enumerate(arka_18_panel_75):
+        px, py = panel.exterior.xy
+
+        fig_arka_18_75.add_trace(go.Scatter(
+            x=list(px),
+            y=list(py),
+            mode="lines",
+            fill="toself",
+            fillcolor="rgba(30,100,220,0.8)",
+            line=dict(color="white", width=0.5),
+            name="Güneş Paneli",
+            showlegend=(i == 0)
+        ))
+
+    fig_arka_18_75.update_layout(
+        title=f"18 m Çatı – {arka_18_sayi} Panel / {arka_18_guc:.2f} kWp",
+        xaxis_title="X (m)",
+        yaxis_title="Y (m)",
+        yaxis_scaleanchor="x",
+        height=650,
+        margin=dict(l=40, r=40, t=60, b=40)
+    )
+
+    st.plotly_chart(
+        fig_arka_18_75,
+        use_container_width=True
+    )
                 

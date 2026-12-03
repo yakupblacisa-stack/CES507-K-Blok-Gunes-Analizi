@@ -4270,7 +4270,7 @@ with kademe4:
         "Çatı kenarlarından bırakılacak boşluk (m)",
         min_value=0.0,
         max_value=2.0,
-        value=1.0,
+        value=0.5,
         step=0.1,
         key="ges_kenar_boslugu"
     )
@@ -4308,90 +4308,6 @@ with kademe4:
     # 58. Adım - Bakım yolları için ön yerleşim senaryosu
     erisim_bolumu = "Arka Çıkıntı 21m"
     erisim_yuksekligi = 21.0
-
-    st.subheader("7. Çatı Bakım Yolları - Ön Planlama")
-
-    bakim_yolu_genisligi = st.slider(
-        "Bakım yolu genişliği - taslak senaryo (m)",
-        min_value=0.8,
-        max_value=2.0,
-        value=1.0,
-        step=0.1,
-        key="ges_bakim_yolu"
-    )
-
-    from shapely.geometry import LineString
-
-    bakim_yolu_poligonlari = {}
-    bakim_alan_sonuclari = []
-
-    for cati_adi, guvenli_poligon in guvenli_cati_poligonlari.items():
-
-        if guvenli_poligon.is_empty:
-            continue
-
-        # Çatının uzun doğrultusunu bul
-        dikdortgen = guvenli_poligon.minimum_rotated_rectangle
-        koseler = list(dikdortgen.exterior.coords)[:4]
-
-        kenarlar = [
-            (
-                koseler[i],
-                koseler[(i + 1) % 4]
-            )
-            for i in range(4)
-        ]
-
-        uzun_kenar = max(
-            kenarlar,
-            key=lambda k: (
-                (k[1][0] - k[0][0]) ** 2
-                + (k[1][1] - k[0][1]) ** 2
-            )
-        )
-
-        dx = uzun_kenar[1][0] - uzun_kenar[0][0]
-        dy = uzun_kenar[1][1] - uzun_kenar[0][1]
-        uzunluk = (dx ** 2 + dy ** 2) ** 0.5
-
-        ux, uy = dx / uzunluk, dy / uzunluk
-        merkez = guvenli_poligon.centroid
-
-        yol_ekseni = LineString([
-            (merkez.x - ux * uzunluk, merkez.y - uy * uzunluk),
-            (merkez.x + ux * uzunluk, merkez.y + uy * uzunluk)
-        ])
-
-        bakim_yolu = yol_ekseni.buffer(
-            bakim_yolu_genisligi / 2,
-            cap_style=2
-        ).intersection(guvenli_poligon)
-
-        bakim_yolu_poligonlari[cati_adi] = bakim_yolu
-
-        bakim_alan_sonuclari.append({
-            "Çatı Bölümü": cati_adi,
-            "Kenar Boşluğu Sonrası Alan (m²)": guvenli_poligon.area,
-            "Taslak Bakım Yolu Alanı (m²)": bakim_yolu.area,
-            "Bakım Yolu Sonrası Alan (m²)": (
-                guvenli_poligon.area - bakim_yolu.area
-            )
-        })
-
-    bakim_alan_df = pd.DataFrame(bakim_alan_sonuclari)
-
-    st.dataframe(
-        bakim_alan_df.round(2),
-        hide_index=True,
-        use_container_width=True
-    )
-
-    st.caption(
-        "Bakım yolları çatıların uzun doğrultusunda oluşturulmuş "
-        "taslak koridorlardır. Gerçek erişim noktaları, itfaiye "
-        "güzergâhları ve ekipman konumları henüz doğrulanmamıştır."
-    )
-
     # 58. Adım - Bakım yollarının çatı planında gösterilmesi
 
     st.subheader("8. Çatı Güvenlik Boşlukları ve Bakım Yolları")
@@ -4445,15 +4361,6 @@ with kademe4:
             poligon,
             "rgba(34,197,94,0.55)",
             "Kenar Boşluğu Sonrası Alan",
-            True
-        )
-
-    # 3. Bakım yolları
-    for ad, poligon in bakim_yolu_poligonlari.items():
-        geometri_ciz(
-            poligon,
-            "rgba(239,68,68,0.85)",
-            "Bakım Yolu",
             True
         )
 
@@ -4539,9 +4446,9 @@ with kademe4:
     )
 
     st.caption(
-        "Kırmızı alanlar taslak bakım koridorlarını, "
-        "yeşil alanlar kenar boşluğu sonrası kalan bölgeleri gösterir. "
-        "Gerçek çatı erişimi ve itfaiye yolları henüz doğrulanmamıştır."
+        "Yeşil alanlar 0,50 m kenar boşluğu sonrası kalan bölgeleri gösterir. "
+        "Bakım erişimi panel sıraları arasındaki 1,77 m boşlukla, itfaiye "
+        "erişimi 1,22 m çevre yoluyla sağlanır (27. ve 29. bölümler)."
     )
     # 59. Adım - GES panel yerleşim planı
 
@@ -4578,7 +4485,6 @@ with kademe4:
 
     panel_catisi = kblok_cati_poligonlari["Arka Çıkıntı 18m"]
 
-    st.write("Panel yerleşimi için seçilen çatı: Arka Çıkıntı 18m")
     st.write(f"Çatı alanı: {panel_catisi.area:.2f} m²")
         # 61. Adım - GES panel teknik özellikleri
 
@@ -5046,5 +4952,308 @@ with kademe4:
         aci_tarama_df[aci_tarama_df["Açı (°)"].isin([0, 15, 30, 45, 60, 71, 75, 90])],
         hide_index=True,
         use_container_width=True
+    )
+        # 79. Adım - Son tasarım: 71° yerleşim, 199° yön, 35° eğim
+
+    st.subheader("27. Son Tasarım: 71° Yerleşim, 199° Yön, 35° Eğim")
+
+    yerlesim_acisi = 71     # 26. bölüm taraması
+    panel_yonu = 199        # 71° sıralarının güneye yakın yönü (kuzey = 0°)
+    panel_egimi = 35        # 25. bölüm PVGIS optimum eğimi
+
+    # Eğik panelin zemindeki derinliği ve arka kenarının yüksekliği
+    panel_derinlik = panel_genislik * math.cos(math.radians(panel_egimi))
+    panel_yukseklik = panel_genislik * math.sin(math.radians(panel_egimi))
+
+    # Sıra arası boşluk: 21 Aralık, güneş saati 10:00-14:00 arası gölge olmasın
+    kis_deklinasyon = -23.45
+    sira_boslugu = 0.0
+
+    for kis_saati in [10, 11, 12, 13, 14]:
+        kis_omega = saat_acisi_hesapla(kis_saati)
+        kis_zenit = zenit_acisi_hesapla(enlem, kis_deklinasyon, kis_omega)
+        kis_yukseklik = 90 - kis_zenit
+        kis_azimut = gunes_azimutu_hesapla(
+            enlem, kis_deklinasyon, kis_omega, kis_zenit
+        ) + 180  # güney=0 → kuzey=0
+
+        golge_boyu = panel_yukseklik / math.tan(math.radians(kis_yukseklik))
+
+        sira_boslugu = max(
+            sira_boslugu,
+            golge_boyu * math.cos(math.radians(kis_azimut - panel_yonu))
+        )
+
+    sira_adimi = panel_derinlik + sira_boslugu
+
+    st.write(f"Panelin zemindeki derinliği: {panel_derinlik:.2f} m")
+    st.write(f"Arka kenar yüksekliği: {panel_yukseklik:.2f} m")
+    st.write(f"Gerekli sıra arası boşluk: {sira_boslugu:.2f} m")
+    st.write(f"Sıra adımı (derinlik + boşluk): {sira_adimi:.2f} m")
+
+    # 71° ızgara, 35° eğimli panellerle yerleşim
+    def egimli_panel_yerlestir(guvenli_alan, adim_sayisi=10):
+        # Izgara başlangıcı kaydırılarak en çok panel sığan yerleşim seçilir
+        donmus = rotate(guvenli_alan, -yerlesim_acisi, origin=(0, 0), use_radians=False)
+        x0, y0, x1, y1 = donmus.bounds
+        en_iyi = []
+        for i in range(adim_sayisi):
+            for j in range(adim_sayisi):
+                paneller = []
+                x = x0 + i * sira_adimi / adim_sayisi
+                while x + panel_derinlik <= x1:
+                    y = y0 + j * (panel_uzunluk + 0.02) / adim_sayisi
+                    while y + panel_uzunluk <= y1:
+                        aday = box(x, y, x + panel_derinlik, y + panel_uzunluk)
+                        if donmus.covers(aday):
+                            paneller.append(aday)
+                        y += panel_uzunluk + 0.02
+                    x += sira_adimi
+                if len(paneller) > len(en_iyi):
+                    en_iyi = paneller
+        return [
+            rotate(p, yerlesim_acisi, origin=(0, 0), use_radians=False)
+            for p in en_iyi
+        ]
+        # İtfaiye çevre yolu: IFC 2021 Bölüm 1205.3.1
+    # Bina eksenleri 76 m'den kısa olduğu için 4 ft = 1,22 m
+    itfaiye_payi = 1.22
+    ana_itfaiye_alani = ana_cati.buffer(-itfaiye_payi)
+    arka_itfaiye_alani = panel_catisi.buffer(-itfaiye_payi)
+
+    ana_egimli_paneller = egimli_panel_yerlestir(ana_itfaiye_alani)
+    arka_egimli_paneller = egimli_panel_yerlestir(arka_itfaiye_alani)
+
+    # Yıllık üretim: PVGIS (199° yön, 35° eğim, %14 kayıp)
+    ozgul_uretim = pvgis_yillik_uretim(enlem, boylam, panel_yonu, panel_egimi)
+
+    son_tasarim = []
+    for bolum_adi, paneller in [
+        ("Ana Çatı (15 m)", ana_egimli_paneller),
+        ("Arka Çıkıntı 18m", arka_egimli_paneller),
+    ]:
+        adet = len(paneller)
+        kwp = adet * panel_guc / 1000
+        son_tasarim.append({
+            "Çatı Bölümü": bolum_adi,
+            "Panel Sayısı": adet,
+            "Kurulu Güç (kWp)": round(kwp, 2),
+            "Yıllık Üretim (kWh)": round(kwp * ozgul_uretim, 0),
+        })
+
+    son_tasarim_df = pd.DataFrame(son_tasarim)
+    son_tasarim_df.loc[len(son_tasarim_df)] = {
+        "Çatı Bölümü": "TOPLAM",
+        "Panel Sayısı": son_tasarim_df["Panel Sayısı"].sum(),
+        "Kurulu Güç (kWp)": round(son_tasarim_df["Kurulu Güç (kWp)"].sum(), 2),
+        "Yıllık Üretim (kWh)": son_tasarim_df["Yıllık Üretim (kWh)"].sum(),
+    }
+
+    st.dataframe(son_tasarim_df, hide_index=True, use_container_width=True)
+
+    st.caption(
+        f"Özgül üretim {ozgul_uretim:.1f} kWh/kWp (PVGIS 5.3, {panel_yonu}° yön, "
+        f"{panel_egimi}° eğim, %14 kayıp). Sıra boşluğu 21 Aralık 10:00-14:00 "
+        "güneş saati gölgesiz olacak şekilde hesaplanmıştır. Çatı çevresinde "
+        "1,22 m itfaiye yolu bırakılmıştır (IFC 2021, Bölüm 1205.3.1). "
+        "Gölge etkisi 28. bölümde hesaplanmıştır."
+    )
+
+    # Son tasarım görseli
+    fig_son = go.Figure()
+
+    for cati in [ana_cati, panel_catisi]:
+        sx, sy = cati.exterior.xy
+        fig_son.add_trace(go.Scatter(
+            x=list(sx), y=list(sy), mode="lines", fill="toself",
+            fillcolor="rgba(180,180,180,0.3)",
+            line=dict(color="black", width=2), showlegend=False
+        ))
+
+    for i, panel in enumerate(ana_egimli_paneller + arka_egimli_paneller):
+        px, py = panel.exterior.xy
+        fig_son.add_trace(go.Scatter(
+            x=list(px), y=list(py), mode="lines", fill="toself",
+            fillcolor="rgba(30,100,220,0.8)",
+            line=dict(color="white", width=0.5),
+            name="35° eğimli panel (zemin izi)", showlegend=(i == 0)
+        ))
+
+    fig_son.update_layout(
+        title=f"Son Tasarım – {int(son_tasarim_df['Panel Sayısı'].iloc[-1])} Panel / "
+              f"{son_tasarim_df['Kurulu Güç (kWp)'].iloc[-1]:.2f} kWp",
+        xaxis_title="X (m)", yaxis_title="Y (m)",
+        yaxis_scaleanchor="x", height=700
+    )
+
+    # 80. Adım - Ölçü çizgileri: kenar payı sınırı, panel derinliği, sıra boşluğu
+    for guvenli in [ana_itfaiye_alani, arka_itfaiye_alani]:
+        gx, gy = guvenli.exterior.xy
+        fig_son.add_trace(go.Scatter(
+            x=list(gx), y=list(gy), mode="lines",
+            line=dict(color="#16A34A", width=1.5, dash="dash"),
+            name="1,22 m itfaiye yolu sınırı",
+            showlegend=(guvenli is ana_itfaiye_alani)
+        ))
+
+    # Ana çatıda ortadaki iki komşu sıra arasına ölçü çizgisi
+    duz_paneller = [
+        rotate(p, -yerlesim_acisi, origin=(0, 0), use_radians=False)
+        for p in ana_egimli_paneller
+    ]
+    sira_x = sorted({round(p.bounds[0], 3) for p in duz_paneller})
+    k = len(sira_x) // 2 - 1
+    on_sira = [p for p in duz_paneller if round(p.bounds[0], 3) == sira_x[k]]
+    ornek = on_sira[len(on_sira) // 2]
+    y_orta = (ornek.bounds[1] + ornek.bounds[3]) / 2
+
+    olcu_cizgileri = [
+        (ornek.bounds[0], ornek.bounds[2], f"{panel_derinlik:.2f} m panel", "#1D4ED8"),
+        (ornek.bounds[2], sira_x[k + 1], f"{sira_boslugu:.2f} m boşluk", "#DC2626"),
+    ]
+
+    for x_bas, x_son, etiket, renk in olcu_cizgileri:
+        cizgi = rotate(
+            LineString([(x_bas, y_orta), (x_son, y_orta)]),
+            yerlesim_acisi, origin=(0, 0), use_radians=False
+        )
+        lx, ly = cizgi.xy
+        fig_son.add_trace(go.Scatter(
+            x=list(lx), y=list(ly), mode="lines+markers",
+            line=dict(color=renk, width=3),
+            marker=dict(size=6, color=renk),
+            showlegend=False
+        ))
+        orta = cizgi.interpolate(0.5, normalized=True)
+        fig_son.add_annotation(
+            x=orta.x, y=orta.y, text=etiket,
+            showarrow=True, arrowhead=0, ax=(70 if renk == "#DC2626" else -70), ay=(-55 if renk == "#DC2626" else 55),
+            font=dict(size=13, color=renk), bgcolor="white"
+        )
+
+    st.plotly_chart(fig_son, use_container_width=True)
+        # 82. Adım - Komşu bina ve K Blok'un kendi gölgesinin PV üretimine etkisi
+    st.subheader("28. Gölgenin PV Üretimine Etkisi (12 Temsili Gün)")
+
+    @st.cache_data(show_spinner=False)
+    def pvgis_saatlik_poa(lat, lon, egim, azimut, yil):
+        veri, _ = get_pvgis_hourly(
+            latitude=lat, longitude=lon, start=yil, end=yil,
+            components=True, surface_tilt=egim, surface_azimuth=azimut
+        )
+        veri.index = veri.index.tz_convert("Europe/Istanbul")
+        return veri
+
+    poa = pvgis_saatlik_poa(enlem, boylam, panel_egimi, panel_yonu, 2023)
+
+    gun_sayilari = {1: 31, 2: 28, 3: 31, 4: 30, 5: 31, 6: 30,
+                    7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31}
+
+    tum_engeller = {**kendi_golge_engelleri, **komsu_geometrileri}
+
+    # Her panelin orta noktası: çatı yüksekliği + panel yüksekliğinin yarısı
+    panel_noktalari = (
+        [(p.centroid.x, p.centroid.y, 15.0 + panel_yukseklik / 2)
+         for p in ana_egimli_paneller]
+        + [(p.centroid.x, p.centroid.y, 18.0 + panel_yukseklik / 2)
+           for p in arka_egimli_paneller]
+    )
+
+    toplam_isinim = 0.0
+    kayip_isinim = 0.0
+    aylik_golge = []
+
+    with st.spinner("Gölge etkisi hesaplanıyor (12 gün × saatler × 62 panel)..."):
+        for ay, gun_sayisi in gun_sayilari.items():
+            gun_verisi = poa[(poa.index.month == ay) & (poa.index.day == 21)]
+            ay_toplam = 0.0
+            ay_kayip = 0.0
+
+            for zaman, satir in gun_verisi.iterrows():
+                dogrudan = float(satir["poa_direct"])
+                toplam = (dogrudan + float(satir["poa_sky_diffuse"])
+                          + float(satir["poa_ground_diffuse"]))
+                if toplam <= 0:
+                    continue
+
+                g_tarih = zaman.date()
+                g_delta = deklinasyon_hesapla(g_tarih)
+                g_omega = saat_acisi_hesapla(
+                    gunes_zamani_hesapla(g_tarih, zaman.hour, boylam, zaman.minute)
+                )
+                g_zenit = zenit_acisi_hesapla(enlem, g_delta, g_omega)
+                g_alfa = 90 - g_zenit
+                g_azimut = gunes_azimutu_hesapla(enlem, g_delta, g_omega, g_zenit)
+
+                if g_alfa > 0 and g_azimut is not None and dogrudan > 0:
+                    golgeli_oran = sum(
+                        nokta_golgede_mi(x, y, z, g_alfa, g_azimut, tum_engeller)
+                        for x, y, z in panel_noktalari
+                    ) / len(panel_noktalari)
+                else:
+                    golgeli_oran = 0.0
+
+                ay_toplam += toplam
+                ay_kayip += dogrudan * golgeli_oran
+
+            aylik_golge.append({
+                "Temsili Gün": f"21.{ay:02d}.2023",
+                "Gölge Kaybı (%)": round(100 * ay_kayip / ay_toplam, 2) if ay_toplam else 0.0,
+            })
+            toplam_isinim += ay_toplam * gun_sayisi
+            kayip_isinim += ay_kayip * gun_sayisi
+
+    yillik_golge_kaybi = 100 * kayip_isinim / toplam_isinim
+    golgesiz_uretim = float(son_tasarim_df["Yıllık Üretim (kWh)"].iloc[-1])
+    golgeli_uretim = golgesiz_uretim * (1 - yillik_golge_kaybi / 100)
+
+    st.dataframe(pd.DataFrame(aylik_golge), hide_index=True, use_container_width=True)
+
+    g1, g2, g3 = st.columns(3)
+    g1.metric("Gölgesiz yıllık üretim", f"{golgesiz_uretim:,.0f} kWh")
+    g2.metric("Yıllık gölge kaybı", f"%{yillik_golge_kaybi:.2f}")
+    g3.metric("Gölgeli yıllık üretim", f"{golgeli_uretim:,.0f} kWh")
+
+    st.caption(
+        "Işınım: PVGIS 5.3 saatlik verisi (2023, 35° eğim, 199° yön). "
+        "Güneş açıları 1. kademedeki kendi formüllerle hesaplanmıştır. "
+        "Engeller: 5 komşu bina ve K Blok'un kendi bölümleri (18 m, 21 m). "
+        "Gölgede kalan panelin doğrudan ışınımı kayıp sayılmış, yayılı ışınım "
+        "korunmuştur. Her ayın 21'i o ayı temsil eder."
+    )
+        # 83. Adım - İtfaiye yolunun panel yerleşimine etkisi
+    st.subheader("29. İtfaiye Yolunun Panel Yerleşimine Etkisi")
+
+    # Karşılaştırma: aynı yöntemle, itfaiye yolu olmadan (yalnızca 0,50 m kenar payı)
+    ana_itfaiyesiz = egimli_panel_yerlestir(ana_cati.buffer(-0.50))
+    arka_itfaiyesiz = egimli_panel_yerlestir(panel_catisi.buffer(-0.50))
+
+    itfaiye_tablo = []
+    for senaryo, pay, adet in [
+        ("İtfaiye yolu yok", 0.50, len(ana_itfaiyesiz) + len(arka_itfaiyesiz)),
+        ("İtfaiye yolu var", itfaiye_payi, len(ana_egimli_paneller) + len(arka_egimli_paneller)),
+    ]:
+        kwp = adet * panel_guc / 1000
+        itfaiye_tablo.append({
+            "Senaryo": senaryo,
+            "Kenar Payı (m)": pay,
+            "Panel Sayısı": adet,
+            "Kurulu Güç (kWp)": round(kwp, 2),
+            "Yıllık Üretim (kWh)": round(kwp * ozgul_uretim),
+        })
+
+    itfaiye_df = pd.DataFrame(itfaiye_tablo)
+    st.dataframe(itfaiye_df, hide_index=True, use_container_width=True)
+
+    fark_panel = itfaiye_df["Panel Sayısı"].iloc[0] - itfaiye_df["Panel Sayısı"].iloc[1]
+    fark_yuzde = 100 * fark_panel / itfaiye_df["Panel Sayısı"].iloc[0]
+
+    st.write(
+        f"İtfaiye yolu {fark_panel} panel kaybına yol açar "
+        f"(kurulu gücün %{fark_yuzde:.0f}'i)."
+    )
+    st.caption(
+        "Her iki senaryo da aynı yöntemle (71° yerleşim, 35° eğim, 1,77 m sıra "
+        "boşluğu, ızgara kaydırma) hesaplanmıştır. Üretim değerleri gölgesizdir."
     )
                 

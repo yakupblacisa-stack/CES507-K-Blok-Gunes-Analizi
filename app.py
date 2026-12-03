@@ -5023,6 +5023,9 @@ with kademe4:
 
     ana_egimli_paneller = egimli_panel_yerlestir(ana_itfaiye_alani)
     arka_egimli_paneller = egimli_panel_yerlestir(arka_itfaiye_alani)
+    on2_egimli_paneller = egimli_panel_yerlestir(
+    kblok_cati_poligonlari["Ön Alçak Kademe 2"].buffer(-itfaiye_payi)
+    )
 
     # Yıllık üretim: PVGIS (199° yön, 35° eğim, %14 kayıp)
     ozgul_uretim = pvgis_yillik_uretim(enlem, boylam, panel_yonu, panel_egimi)
@@ -5031,6 +5034,7 @@ with kademe4:
     for bolum_adi, paneller in [
         ("Ana Çatı (15 m)", ana_egimli_paneller),
         ("Arka Çıkıntı 18m", arka_egimli_paneller),
+        ("Ön Alçak Kademe 2 (3 m)", on2_egimli_paneller),
     ]:
         adet = len(paneller)
         kwp = adet * panel_guc / 1000
@@ -5062,7 +5066,7 @@ with kademe4:
     # Son tasarım görseli
     fig_son = go.Figure()
 
-    for cati in [ana_cati, panel_catisi]:
+    for cati in [ana_cati, panel_catisi, kblok_cati_poligonlari["Ön Alçak Kademe 2"]]:
         sx, sy = cati.exterior.xy
         fig_son.add_trace(go.Scatter(
             x=list(sx), y=list(sy), mode="lines", fill="toself",
@@ -5070,7 +5074,7 @@ with kademe4:
             line=dict(color="black", width=2), showlegend=False
         ))
 
-    for i, panel in enumerate(ana_egimli_paneller + arka_egimli_paneller):
+    for i, panel in enumerate(ana_egimli_paneller + arka_egimli_paneller + on2_egimli_paneller):
         px, py = panel.exterior.xy
         fig_son.add_trace(go.Scatter(
             x=list(px), y=list(py), mode="lines", fill="toself",
@@ -5087,7 +5091,8 @@ with kademe4:
     )
 
     # 80. Adım - Ölçü çizgileri: kenar payı sınırı, panel derinliği, sıra boşluğu
-    for guvenli in [ana_itfaiye_alani, arka_itfaiye_alani]:
+    for guvenli in [ana_itfaiye_alani, arka_itfaiye_alani,
+                    kblok_cati_poligonlari["Ön Alçak Kademe 2"].buffer(-itfaiye_payi)]:
         gx, gy = guvenli.exterior.xy
         fig_son.add_trace(go.Scatter(
             x=list(gx), y=list(gy), mode="lines",
@@ -5157,13 +5162,15 @@ with kademe4:
          for p in ana_egimli_paneller]
         + [(p.centroid.x, p.centroid.y, 18.0 + panel_yukseklik / 2)
            for p in arka_egimli_paneller]
+                   + [(p.centroid.x, p.centroid.y, 3.0 + panel_yukseklik / 2)
+           for p in on2_egimli_paneller]
     )
 
     toplam_isinim = 0.0
     kayip_isinim = 0.0
     aylik_golge = []
 
-    with st.spinner("Gölge etkisi hesaplanıyor (12 gün × saatler × 62 panel)..."):
+    with st.spinner("Gölge etkisi hesaplanıyor (12 temsili gün, tüm paneller)..."):
         for ay, gun_sayisi in gun_sayilari.items():
             gun_verisi = poa[(poa.index.month == ay) & (poa.index.day == 21)]
             ay_toplam = 0.0
@@ -5227,11 +5234,16 @@ with kademe4:
     # Karşılaştırma: aynı yöntemle, itfaiye yolu olmadan (yalnızca 0,50 m kenar payı)
     ana_itfaiyesiz = egimli_panel_yerlestir(ana_cati.buffer(-0.50))
     arka_itfaiyesiz = egimli_panel_yerlestir(panel_catisi.buffer(-0.50))
+    on2_itfaiyesiz = egimli_panel_yerlestir(
+        kblok_cati_poligonlari["Ön Alçak Kademe 2"].buffer(-0.50)
+    )
 
     itfaiye_tablo = []
     for senaryo, pay, adet in [
-        ("İtfaiye yolu yok", 0.50, len(ana_itfaiyesiz) + len(arka_itfaiyesiz)),
-        ("İtfaiye yolu var", itfaiye_payi, len(ana_egimli_paneller) + len(arka_egimli_paneller)),
+        ("İtfaiye yolu yok", 0.50,
+         len(ana_itfaiyesiz) + len(arka_itfaiyesiz) + len(on2_itfaiyesiz)),
+        ("İtfaiye yolu var", itfaiye_payi,
+         len(ana_egimli_paneller) + len(arka_egimli_paneller) + len(on2_egimli_paneller)),
     ]:
         kwp = adet * panel_guc / 1000
         itfaiye_tablo.append({
@@ -5255,5 +5267,36 @@ with kademe4:
     st.caption(
         "Her iki senaryo da aynı yöntemle (71° yerleşim, 35° eğim, 1,77 m sıra "
         "boşluğu, ızgara kaydırma) hesaplanmıştır. Üretim değerleri gölgesizdir."
+    )
+        # 84. Adım - Ön kademelerin teorik panel kapasitesi
+    st.subheader("30. Ön Kademeler – Teorik Panel Kapasitesi")
+
+    on_kademe_tablo = []
+    for bolum_adi, gerekce in [
+        ("Ön Alçak Kademe 1", "Kullanılmadı: üzeri lamelli metal gölgelikle kapalı"),
+        ("Ön Alçak Kademe 2", "Tasarıma dahil: klima üniteleri köşede, az yer kaplıyor"),
+    ]:
+        poligon = kblok_cati_poligonlari[bolum_adi]
+        paneller = egimli_panel_yerlestir(poligon.buffer(-itfaiye_payi))
+        kwp = len(paneller) * panel_guc / 1000
+        on_kademe_tablo.append({
+            "Çatı Bölümü": bolum_adi,
+            "Alan (m²)": round(poligon.area, 2),
+            "Teorik Panel Sayısı": len(paneller),
+            "Kurulu Güç (kWp)": round(kwp, 2),
+            "Teorik Üretim (kWh)": round(kwp * ozgul_uretim),
+            "Durum": gerekce,
+        })
+
+    st.dataframe(pd.DataFrame(on_kademe_tablo), hide_index=True, use_container_width=True)
+
+    st.caption(
+        "Teorik kapasite son tasarımla aynı yöntemle (71° yerleşim, 35° eğim, "
+        "1,77 m sıra boşluğu, 1,22 m itfaiye yolu) hesaplanmıştır. Ön Kademe 1'deki "
+        "lamelli gölgelik panellere hareketli şerit gölgeler düşürür; seri bağlı "
+        "hücreler nedeniyle kısmi gölge üretimi orantısız düşürür ve gölgeliğin "
+        "geometrisi bilinmemektedir; bu nedenle tasarıma dahil edilmemiştir. "
+        "Ön Kademe 2'deki klima üniteleri köşede küçük bir alan kapladığından "
+        "bu bölüm son tasarıma (27. bölüm) dahil edilmiştir."
     )
                 

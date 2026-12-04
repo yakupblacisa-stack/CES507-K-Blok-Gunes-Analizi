@@ -394,12 +394,13 @@ with buton_col:
     )
     # Ana analiz kademeleri
 
-kademe1, kademe2, kademe3, golge_detay,kademe4 = st.tabs([
+kademe1, kademe2, kademe3, golge_detay,kademe4,kademe5 = st.tabs([
     "☀️ 1. Kademe: Güneş Açıları",
     "📊 2. Kademe: Işınım Karşılaştırması",
     "🌳 3. Kademe: Gölge Analizi",
     "📉 3. Kademe: Detaylı Gölge ve Enerji Kaybı",
-    "🏢 4. Kademe: Çatı GES ve nSEB Analizi"
+    "🏢 4. Kademe: Çatı GES  Analizi",
+    "⚡ 5. Kademe: nSEB Analizi"
 ])
 
 if hesapla:
@@ -5364,4 +5365,211 @@ with kademe4:
         "düşürebileceğinden bu bölümün gerçek üretimi hesaplanandan düşük olabilir. "
         "Ön Kademe 2'deki klima üniteleri köşede küçük bir alan kaplamaktadır."
     )
-                
+    with kademe5:
+        st.markdown("### ⚡ K Blok - nSEB Analizi")
+
+        # 85. Adım - nSEB 1: Isıtma derece-gün (PVGIS TMY, 18 °C taban)
+        st.subheader("1. Isıtma Derece-Gün (18 °C Taban)")
+
+        @st.cache_data(show_spinner=False)
+        def pvgis_tmy_sicaklik(lat, lon):
+            sonuc = pvlib.iotools.get_pvgis_tmy(lat, lon, map_variables=True)
+            sicaklik = sonuc[0]["temp_air"]
+            sicaklik.index = sicaklik.index.tz_convert("Europe/Istanbul")
+            return sicaklik
+
+        dg_taban = 18.0   # Ders notu: her gün için 18 °C ile günlük ortalama farkı
+
+        tmy_sicaklik = pvgis_tmy_sicaklik(enlem, boylam)
+        gunluk_ortalama = tmy_sicaklik.groupby(
+            [tmy_sicaklik.index.month, tmy_sicaklik.index.day]
+        ).mean()
+        gunluk_dg = (dg_taban - gunluk_ortalama).clip(lower=0)
+        aylik_dg = gunluk_dg.groupby(level=0).sum()
+        aylik_sicaklik = gunluk_ortalama.groupby(level=0).mean()
+
+        # Kontrol: TS 825:2008 Ek B, 2. bölge aylık ortalama dış sıcaklıklar
+        ts825_sicaklik = {1: 2.9, 2: 4.4, 3: 7.3, 4: 12.8, 5: 18.0, 6: 22.5,
+                          7: 24.9, 8: 24.3, 9: 19.9, 10: 14.1, 11: 8.5, 12: 3.8}
+
+        dg_tablo = pd.DataFrame({
+            "Ay": list(range(1, 13)),
+            "PVGIS Ort. Sıcaklık (°C)": [round(aylik_sicaklik[ay], 1) for ay in range(1, 13)],
+            "PVGIS Derece-Gün": [round(aylik_dg[ay]) for ay in range(1, 13)],
+            "TS 825 2. Bölge Derece-Gün": [
+                round(max(0.0, dg_taban - ts825_sicaklik[ay]) * gun_sayilari[ay])
+                for ay in range(1, 13)
+            ],
+        })
+
+        yillik_dg = float(aylik_dg.sum())
+        ts825_yillik_dg = float(dg_tablo["TS 825 2. Bölge Derece-Gün"].sum())
+
+        st.dataframe(dg_tablo, hide_index=True, use_container_width=True)
+
+        d1, d2 = st.columns(2)
+        d1.metric("K Blok yıllık derece-gün (PVGIS TMY)", f"{yillik_dg:,.0f} K·gün")
+        d2.metric("TS 825 2. bölge (kontrol)", f"{ts825_yillik_dg:,.0f} K·gün")
+
+        st.caption(
+            "Derece-gün: her gün için 18 °C ile günlük ortalama dış sıcaklık farkı, "
+            "pozitifse toplanır. Sıcaklık: PVGIS 5.3 tipik meteorolojik yıl (TMY), "
+            "K Blok koordinatı. Kontrol değeri TS 825:2008 Ek B 2. bölge aylık "
+            "ortalamalarıyla hesaplanmıştır; bu bölge İstanbul'dan soğuk illeri de içerir."
+        )
+        # 86. Adım - nSEB 2: Isı kayıp katsayısı H (eski ve yenilenmiş kabuk)
+        st.subheader("2. Isı Kayıp Katsayısı H – Eski ve Yenilenmiş Kabuk")
+
+        # Cam oranları 3. kademe ile aynı (fotoğraflardan tahmin)
+        nseb_cam_oranlari = {"Kuzeydoğu": 0.20, "Güneydoğu": 0.25,
+                            "Güneybatı": 0.60, "Kuzeybatı": 0.20}
+
+        cephe_brut = {}
+        for yuzey in on_cephe_yuzeyleri:
+            cephe = kblok_cephe_kenarlari[yuzey["kenar_no"] - 1]["cephe_yonu"]
+            cephe_brut[cephe] = cephe_brut.get(cephe, 0.0) + yuzey["alan"]
+
+        pencere_alani = sum(cephe_brut[c] * nseb_cam_oranlari[c] for c in cephe_brut)
+        duvar_alani = sum(cephe_brut.values()) - pencere_alani
+        cati_alani = sum(p.area for p in kblok_cati_poligonlari.values())
+        doseme_alani = cati_alani
+        bina_hacmi = sum(
+            kblok_cati_poligonlari[ad].area * kblok_cati_yukseklikleri[ad]
+            for ad in kblok_cati_poligonlari
+        )
+        hava_degisim = 0.8   # TS 825:2008 Madde 2.2.1.1.2, doğal havalandırma
+
+        # Eski: TS 825:2008 2. bölge  /  Yenilenmiş: TS 825:2024 İstanbul (İZODER)
+        u_eski = {"Duvar": 0.60, "Çatı": 0.40, "Döşeme": 0.60, "Pencere": 2.4}
+        u_yeni = {"Duvar": 0.40, "Çatı": 0.30, "Döşeme": 0.35, "Pencere": 1.8}
+        alanlar = {"Duvar": duvar_alani, "Çatı": cati_alani,
+                "Döşeme": doseme_alani, "Pencere": pencere_alani}
+
+        h_satirlar = []
+        for eleman, alan in alanlar.items():
+            h_satirlar.append({
+                "Eleman": eleman,
+                "Alan (m²)": round(alan, 1),
+                "U eski (W/m²K)": u_eski[eleman],
+                "U yenilenmiş (W/m²K)": u_yeni[eleman],
+                "UA eski (W/K)": round(u_eski[eleman] * alan, 1),
+                "UA yenilenmiş (W/K)": round(u_yeni[eleman] * alan, 1),
+            })
+
+        h_hava = 0.33 * hava_degisim * bina_hacmi
+        h_satirlar.append({
+            "Eleman": "Havalandırma (0,33·n·V)",
+            "Alan (m²)": None, "U eski (W/m²K)": None, "U yenilenmiş (W/m²K)": None,
+            "UA eski (W/K)": round(h_hava, 1),
+            "UA yenilenmiş (W/K)": round(h_hava, 1),
+        })
+
+        h_df = pd.DataFrame(h_satirlar)
+        st.dataframe(h_df, hide_index=True, use_container_width=True)
+
+        h_eski = float(h_df["UA eski (W/K)"].sum())
+        h_yeni = float(h_df["UA yenilenmiş (W/K)"].sum())
+        q_eski = h_eski * yillik_dg * 24 / 1000    # kWh/yıl
+        q_yeni = h_yeni * yillik_dg * 24 / 1000
+
+        h1, h2, h3 = st.columns(3)
+        h1.metric("H eski", f"{h_eski:,.0f} W/K")
+        h2.metric("H yenilenmiş", f"{h_yeni:,.0f} W/K", f"%{100 * (h_yeni - h_eski) / h_eski:.1f}")
+        h3.metric("Bina hacmi", f"{bina_hacmi:,.0f} m³")
+
+        q1, q2 = st.columns(2)
+        q1.metric("Yıllık ısı ihtiyacı – eski", f"{q_eski:,.0f} kWh")
+        q2.metric("Yıllık ısı ihtiyacı – yenilenmiş", f"{q_yeni:,.0f} kWh",
+                f"{q_yeni - q_eski:,.0f} kWh")
+
+        st.caption(
+            "H = Σ(U·A) + 0,33·n·V ve Q = H·DG·24 (ders notu). Eski kabuk: TS 825:2008 "
+            "2. bölge tavsiye U değerleri (varsayım, yapım yılı bilinmiyor). Yenilenmiş: "
+            "TS 825:2024 İstanbul tavsiye değerleri (İZODER). n = 0,8 1/h (TS 825:2008). "
+            "Pencere alanları 3. kademedeki cam oranlarından; V brüt hacimdir. "
+            "Güneş ve iç kazançlar düşülmemiştir (üst sınır)."
+        )
+                # 87. Adım - nSEB 3: Kalan ihtiyacın çatı PV ile karşılanması
+        st.subheader("3. Kalan Isı İhtiyacının Çatı PV ile Karşılanması")
+
+        # Isı pompası: AB Komisyonu 2013/114/EU, hava-su, ortalama iklim, muhafazakâr varsayılan SPF
+        isi_pompasi_spf = 2.6
+
+        pv_uretim = float(golgeli_uretim)   # 28. bölüm: 71 panel, gölgeli yıllık üretim
+
+        karsilama_tablo = []
+        for durum, q_isi in [("Eski kabuk", q_eski), ("Yenilenmiş kabuk", q_yeni)]:
+            elektrik = q_isi / isi_pompasi_spf
+            karsilama_tablo.append({
+                "Durum": durum,
+                "Isı ihtiyacı (kWh/yıl)": round(q_isi),
+                "Isı pompası elektriği (kWh/yıl)": round(elektrik),
+                "Çatı PV üretimi (kWh/yıl)": round(pv_uretim),
+                "PV karşılama oranı (%)": round(100 * pv_uretim / elektrik, 1),
+            })
+
+        karsilama_df = pd.DataFrame(karsilama_tablo)
+        st.dataframe(karsilama_df, hide_index=True, use_container_width=True)
+
+        k1, k2 = st.columns(2)
+        k1.metric("PV karşılama – eski kabuk",
+                  f"%{karsilama_df['PV karşılama oranı (%)'].iloc[0]:.1f}")
+        k2.metric("PV karşılama – yenilenmiş kabuk",
+                  f"%{karsilama_df['PV karşılama oranı (%)'].iloc[1]:.1f}")
+
+        st.caption(
+            "Isıtma hava-su ısı pompasıyla yapıldığı varsayılmıştır; SPF = 2,6 "
+            "(AB Komisyonu Kararı 2013/114/EU, ortalama iklim, muhafazakâr varsayılan "
+            "değer). PV üretimi 28. bölümdeki gölgeli yıllık değerdir. Karşılama yıllık "
+            "toplam üzerinden hesaplanmıştır; PV en çok yazın, ısıtma en çok kışın "
+            "gerektiği için anlık değil yıllık denge söz konusudur."
+        )
+                # 88. Adım - nSEB 4: CO2 emisyonu ve geri ödeme
+        st.subheader("4. CO₂ Emisyonu ve Geri Ödeme")
+
+        emisyon_faktoru = 0.474   # tCO2/MWh, ETKB 2022, dağıtım hattından bağlı tüketim noktası
+        elektrik_fiyati = (345.4688 + 247.9368) / 100   # TL/kWh, EPDK 4 Nisan 2026, AG kamu, vergiler hariç
+        pv_birim_maliyet_usd = 779   # USD/kW, IRENA 2024 Avrupa ortalaması (şebeke ölçekli)
+        usd_tl = 50.68               # TL/USD, Kasım 2026 sonu
+
+        elektrik_eski = q_eski / isi_pompasi_spf
+        elektrik_yeni = q_yeni / isi_pompasi_spf
+
+        senaryolar = [
+            ("Eski kabuk, PV yok", elektrik_eski),
+            ("Yenilenmiş kabuk, PV yok", elektrik_yeni),
+            ("Yenilenmiş kabuk + çatı PV", max(0.0, elektrik_yeni - pv_uretim)),
+        ]
+
+        co2_tablo = []
+        for senaryo, net_elektrik in senaryolar:
+            co2_tablo.append({
+                "Senaryo": senaryo,
+                "Şebekeden net elektrik (kWh/yıl)": round(net_elektrik),
+                "CO₂ (ton/yıl)": round(net_elektrik * emisyon_faktoru / 1000, 1),
+                "Elektrik gideri (TL/yıl)": round(net_elektrik * elektrik_fiyati),
+            })
+
+        co2_df = pd.DataFrame(co2_tablo)
+        st.dataframe(co2_df, hide_index=True, use_container_width=True)
+
+        pv_kwp = float(son_tasarim_df["Kurulu Güç (kWp)"].iloc[-1])
+        pv_yatirim = pv_kwp * pv_birim_maliyet_usd * usd_tl
+        pv_yillik_tasarruf = pv_uretim * elektrik_fiyati
+        pv_geri_odeme = pv_yatirim / pv_yillik_tasarruf
+        pv_onlenen_co2 = pv_uretim * emisyon_faktoru / 1000
+
+        g1, g2, g3, g4 = st.columns(4)
+        g1.metric("PV yatırımı", f"{pv_yatirim:,.0f} TL")
+        g2.metric("PV yıllık tasarruf", f"{pv_yillik_tasarruf:,.0f} TL")
+        g3.metric("PV geri ödeme", f"{pv_geri_odeme:.1f} yıl")
+        g4.metric("PV ile önlenen CO₂", f"{pv_onlenen_co2:.1f} ton/yıl")
+
+        st.caption(
+            "Emisyon faktörü 0,474 tCO₂/MWh (ETKB, 2022, dağıtım hattından bağlı tüketim "
+            "noktası). Elektrik fiyatı 5,93 TL/kWh (EPDK 4 Nisan 2026, AG tek terim kamu ve "
+            "özel hizmetler, enerji + dağıtım, vergiler hariç). PV maliyeti 779 USD/kW (IRENA 2024 "
+            "Avrupa ortalaması, şebeke ölçekli); çatı sistemleri genelde daha pahalı olduğundan "
+            "geri ödeme süresi alt sınırdır. Kur 50,68 TL/USD. Isıtma ısı pompasıyla (SPF 2,6)."
+        )
+                        

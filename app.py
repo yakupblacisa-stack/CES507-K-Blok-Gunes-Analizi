@@ -1536,7 +1536,6 @@ if "sonuclar" not in locals():
     st.stop()                    
 with kademe3:
     st.markdown("### 🌳 K Blok – Gölge Analizi")
-    st.markdown("#### 🏢 K Blok ve Çevre Binalarının Verileri")
     
 
     bina_verileri = pd.DataFrame([
@@ -1787,8 +1786,9 @@ with kademe3:
         })
     saatlik_golge_df = pd.DataFrame(saatlik_golge_sonuclari)
 
-    st.subheader("3. Kademe - Saatlik Ön Cephe Gölge Analizi")
-    st.dataframe(saatlik_golge_df, use_container_width=True)
+    with st.expander("📋 Ham veri: Saatlik ön cephe gölge analizi (açmak için tıklayın)"):
+        st.dataframe(saatlik_golge_df, use_container_width=True, hide_index=True)
+    
     if "karsilastirma_tablosu" in locals() and not karsilastirma_tablosu.empty:
         st.subheader("3.3 - Komşu Binaların Cephe Güneş Kazancına Etkisi (Gölgeli / Gölgesiz)")
         st.caption("Bu tablo yalnızca komşu bina gölgesini içerir. K Blok'un kendi gölgesiyle birleşik sonuçlar 'Detaylı Gölge ve Enerji Kaybı' sekmesindedir.")
@@ -1863,7 +1863,6 @@ with kademe3:
             / ozet_tablo["Gölgesiz Işınım (W/m²)"].replace(0, float("nan"))
         ).fillna(0).round(2)
 
-        st.dataframe(ozet_tablo.round(2), hide_index=True, use_container_width=True)
         enerji_tablo = ozet_tablo[
             ["Cephe Yönü", "Gölgesiz Işınım (W/m²)", "Gölgeli Işınım (W/m²)"]
         ].copy()
@@ -1881,7 +1880,6 @@ with kademe3:
         )
         enerji_tablo["Kayıp (%)"] = ozet_tablo["Kayıp (%)"]
 
-        st.subheader("Gölgeli ve Gölgesiz Güneş Enerjisi Karşılaştırması (kWh/m²)")
 
         st.dataframe(
             enerji_tablo[
@@ -1902,13 +1900,6 @@ with kademe3:
         ),
         axis=1
     )
-
-    st.dataframe(
-        bina_verileri,
-        hide_index=True,
-        use_container_width=True
-    )
-
 
     # Binaların K Blok'a göre konum hesaplamaları
     import math
@@ -1973,21 +1964,27 @@ with kademe3:
         "Konum Azimutu (°)"
     ].apply(yon_belirle)
 
+    st.markdown("#### 🏢 K Blok ve Çevre Binalarının Verileri")
 
-    st.markdown("#### 🧭 Binaların K Blok'a Göre Konumları")
+    bina_tablosu = konum_sonuclari[[
+        "Bina",
+        "Kat Sayısı",
+        "Tahmini Yükseklik (m)",
+        "Çatı Alanı (m²)",
+        "K Blok'a Uzaklık (m)",
+        "Merkezler Arası Mesafe (m)",
+        "Yön"
+    ]].rename(columns={
+        "Tahmini Yükseklik (m)": "Yükseklik (m)",
+        "K Blok'a Uzaklık (m)": "En Yakın Mesafe (m)"
+    })
 
-    st.dataframe(
-        konum_sonuclari[[
-            "Bina",
-            "Merkezler Arası Mesafe (m)",
-            "Konum Azimutu (°)",
-            "Yön"
-        ]],
-        hide_index=True,
-        use_container_width=True
+    st.dataframe(bina_tablosu, hide_index=True, use_container_width=True)
+    st.caption(
+        "En yakın mesafe: iki binanın birbirine en yakın duvarları arası. "
+        "Merkezler arası mesafe: bina merkezleri arası. "
+        "Yükseklik: kat sayısı × 3 m (+ çatı payı)."
     )
-
-
    
              
     if "sonuclar" in locals() and sonuclar:
@@ -2124,12 +2121,12 @@ with kademe3:
                     "Gölgeye En Yakın Mesafe (m)": golge_mesafesi
                 })
 
-        st.markdown("#### K Blok Çatı Gölge Analizi")
-        st.dataframe(
-            pd.DataFrame(cati_golge_sonuclari),
-            hide_index=True,
-            use_container_width=True
-        )
+        with st.expander("📋 Ham veri: K Blok çatısına düşen komşu gölgesi (açmak için tıklayın)"):
+            st.dataframe(
+                pd.DataFrame(cati_golge_sonuclari).fillna("—"),
+                hide_index=True,
+                use_container_width=True
+            )
 
         # K Blok ve komşu binaların geometrik yerleşimi
         st.markdown("#### K Blok ve Komşu Binaların Yerleşimi")
@@ -2154,19 +2151,6 @@ with kademe3:
                 fill="toself",
                 name=bina_adi
             ))
-                    # K Blok kenar numaralarını grafikte göster
-        for sira, kenar in enumerate(kblok_cephe_kenarlari, start=1):
-            x1, y1 = kenar["baslangic"]
-            x2, y2 = kenar["bitis"]
-
-            fig_binalar.add_annotation(
-                x=(x1 + x2) / 2,
-                y=(y1 + y2) / 2,
-                text=str(sira),
-                showarrow=False,
-                font=dict(size=12, color="black"),
-                bgcolor="white"
-            )
         fig_binalar.update_layout(
             xaxis_title="Doğu - Batı (m)",
             yaxis_title="Kuzey - Güney (m)",
@@ -2236,7 +2220,37 @@ with kademe3:
                             showlegend=False
                         ))
 
+                # K Blok'un kendi gölgesi (5 çatı bölümü, mavi)
+                kblok_golge = unary_union([
+                    golge_alani_hesapla(
+                        kblok_cati_poligonlari[ad],
+                        kblok_cati_yukseklikleri[ad],
+                        ornek_yukseklik,
+                        ornek_azimut % 360
+                    )
+                    for ad in kblok_cati_poligonlari
+                ]).difference(
+                    unary_union(list(kblok_cati_poligonlari.values()))
+                )
 
+                if not kblok_golge.is_empty:
+                    parcalar = (
+                        [kblok_golge] if kblok_golge.geom_type == "Polygon"
+                        else [g for g in kblok_golge.geoms if g.geom_type == "Polygon"]
+                    )
+
+                    for parca in parcalar:
+                        x, y = parca.exterior.xy
+                        fig_binalar.add_trace(go.Scatter(
+                            x=list(x),
+                            y=list(y),
+                            mode="lines",
+                            fill="toself",
+                            fillcolor="rgba(30,64,175,0.35)",
+                            line=dict(color="rgba(30,64,175,0.6)"),
+                            name="Gölge - K Blok",
+                            showlegend=False
+                        ))
         st.plotly_chart(fig_binalar, use_container_width=True)
                 # K Blok kenar numaraları - yalnızca K Blok, net görünüm
         st.markdown("#### K Blok Kenar Numaraları")

@@ -1643,20 +1643,32 @@ with kademe3:
     for kenar in kblok_cephe_kenarlari:
         kenar["yukseklik"] = cephe_bolum_yukseklikleri[kenar["bolum"]]
             # Ön kademeli cephelerin dikey yükseklik aralıkları
-    on_cephe_yukseklik_araliklari = {
-        2: (0.0, 15.0),
-        4: (0.0, 15.0),
-        5: (0.0, 15.0),
-        9: (0.0, 15.0),
-        10: (0.0, 15.0),
-        12: (0.0, 6.0),
-        13: (6.0, 15.0),
-        14: (0.0, 6.0),
-        15: (0.0, 3.0),
-        16: (3.0, 6.0),
-        17: (0.0, 3.0),
-        18: (0.0, 3.0)
+        on_cephe_yukseklik_araliklari = {
+        # Ana çatı (15 m)
+        2: (0.0, 15.0),    # KB dış cephe
+        3: (6.0, 15.0),    # GB, Ön Kademe 1'in üstündeki cam cephe
+        4: (0.0, 15.0),    # GD dış cephe
+        5: (0.0, 15.0),    # KD dış cephe
+        # Arka çıkıntı 18 m
+        8: (0.0, 18.0),    # KB dış cephe
+        9: (15.0, 18.0),   # Ana çatıdan yükselen duvar
+        10: (15.0, 18.0),  # Ana çatıdan yükselen duvar
+        11: (0.0, 18.0),   # KD dış cephe
+        # Kule 21 m
+        13: (18.0, 21.0),  # 18 m çatıdan yükselen duvar
+        14: (18.0, 21.0),  # 18 m çatıdan yükselen duvar
+        15: (0.0, 21.0),   # KD dış cephe
+        16: (0.0, 21.0),   # KB dış cephe
+        # Ön kademe 1 (6 m)
+        17: (3.0, 6.0),    # GB, Ön Kademe 2'nin üstü
+        18: (0.0, 6.0),    # GD
+        20: (0.0, 6.0),    # KB
+        # Ön kademe 2 (3 m)
+        21: (0.0, 3.0),    # KB
+        22: (0.0, 3.0),    # GB ön cephe
+        23: (0.0, 3.0)     # GD
     }
+
         # Ön cephe için dikey yüzey adaylarını oluştur
     on_cephe_yuzeyleri = []
 
@@ -1702,10 +1714,16 @@ with kademe3:
                 return True
 
         return False
-        # Ön cephe yüzeylerinde gölge kontrol noktaları
+    # Ön cephe yüzeylerinde gölge kontrol noktaları
     for yuzey in on_cephe_yuzeyleri:
         x1, y1 = yuzey["baslangic"]
         x2, y2 = yuzey["bitis"]
+
+        # Noktalar duvardan 5 cm dışarı alınır (duvarın kendi binası engel sayılmasın)
+        dis_yon = math.radians(
+            kblok_cephe_kenarlari[yuzey["kenar_no"] - 1]["dis_azimut"]
+        )
+        dx_dis, dy_dis = math.sin(dis_yon), math.cos(dis_yon)
 
         noktalar = []
 
@@ -1720,8 +1738,8 @@ with kademe3:
                 )
 
                 noktalar.append((
-                    x1 + t * (x2 - x1),
-                    y1 + t * (y2 - y1),
+                    x1 + t * (x2 - x1) + 0.05 * dx_dis,
+                    y1 + t * (y2 - y1) + 0.05 * dy_dis,
                     z
                 ))
 
@@ -2107,7 +2125,15 @@ with kademe3:
 
         fig_binalar = go.Figure()
 
-        for bina_adi, poligon in bina_poligonlari.items():
+         # Eski tek parça arka çıkıntı yerine 18 m ve 21 m ayrı çizilir
+        cizim_poligonlari = {
+            ad: p for ad, p in bina_poligonlari.items()
+            if not ad.startswith("arka plan")
+        }
+        cizim_poligonlari["K Blok - 18 m"] = cati_18m_panel_alani
+        cizim_poligonlari["K Blok - 21 m"] = cati_21m_bakim_alani
+
+        for bina_adi, poligon in cizim_poligonlari.items():
             x, y = poligon.exterior.xy
 
             fig_binalar.add_trace(go.Scatter(
@@ -2201,6 +2227,40 @@ with kademe3:
 
 
         st.plotly_chart(fig_binalar, use_container_width=True)
+                # K Blok kenar numaraları - yalnızca K Blok, net görünüm
+        st.markdown("#### K Blok Kenar Numaraları")
+        fig_kenar = go.Figure()
+        kenar_renkleri = {
+            "Ana Çatı": "#F59E0B",
+            "Arka Çıkıntı 18m": "#10B981",
+            "Arka Çıkıntı 21m": "#EF4444",
+            "Ön Alçak Kademe 1": "#3B82F6",
+            "Ön Alçak Kademe 2": "#A855F7",
+        }
+        for ad, poligon in kblok_cati_poligonlari.items():
+            px, py = poligon.exterior.xy
+            fig_kenar.add_trace(go.Scatter(
+                x=list(px), y=list(py), mode="lines", fill="toself",
+                name=f"{ad} ({kblok_cati_yukseklikleri[ad]:.0f} m)",
+                line=dict(color=kenar_renkleri[ad], width=2), opacity=0.5
+            ))
+        for sira, kenar in enumerate(kblok_cephe_kenarlari, start=1):
+            x1, y1 = kenar["baslangic"]
+            x2, y2 = kenar["bitis"]
+            yon = math.radians(kenar["dis_azimut"])
+            fig_kenar.add_annotation(
+                x=(x1 + x2) / 2 - 1.0 * math.sin(yon),
+                y=(y1 + y2) / 2 - 1.0 * math.cos(yon),
+                text=str(sira), showarrow=False,
+                font=dict(size=13, color="black"), bgcolor="white",
+                bordercolor=kenar_renkleri[kenar["bolum"]], borderwidth=1
+            )
+        fig_kenar.update_layout(
+            xaxis_title="Doğu - Batı (m)", yaxis_title="Kuzey - Güney (m)",
+            yaxis=dict(scaleanchor="x", scaleratio=1),
+            height=750, plot_bgcolor="white"
+        )
+        st.plotly_chart(fig_kenar, use_container_width=True)
 
         st.subheader("Dört Mevsim İçin Saatlik Gölge Görselleri")
         # Saatlik görseller için gölgesiz temel bina haritası
@@ -2922,6 +2982,16 @@ with golge_detay:
                     noktalar.append((x, y, 0.05))
 
             if not noktalar:
+                # Önü başka bir çatıyla kaplı kenar: zemin gölgesi %0 varsayılır
+                zemin_golge_sonuclari.append({
+                    "Saat": veri["Saat (Türkiye)"],
+                    "Kenar No": kenar_no,
+                    "Cephe": cephe,
+                    "Zemin Noktası": 0,
+                    "Gölgeli Nokta": 0,
+                    "Zemin Gölge Oranı (%)": 0.0,
+                    "Veri Durumu": "Varsayım - %0 (önü çatı)"
+                })
                 continue
 
             golgeli = sum(
@@ -2943,25 +3013,6 @@ with golge_detay:
                     100 * golgeli / len(noktalar), 2
                 )
             })
-
-    # 13 numaralı kenar - %0 zemin gölgesi varsayımı
-    for veri in sonuclar:
-        if str(veri["Tarih"]) != secilen_enerji_tarihi:
-            continue
-
-        if veri["Güneş Yüksekliği (α)"] <= 0:
-            continue
-
-        zemin_golge_sonuclari.append({
-            "Saat": veri["Saat (Türkiye)"],
-            "Kenar No": 13,
-            "Cephe": kblok_cephe_kenarlari[12]["cephe_yonu"],
-            "Zemin Noktası": 0,
-            "Gölgeli Nokta": 0,
-            "Zemin Gölge Oranı (%)": 0.0,
-            "Veri Durumu": "Varsayım - %0"
-        })
-
 
     zemin_golge_df = pd.DataFrame(zemin_golge_sonuclari)
 

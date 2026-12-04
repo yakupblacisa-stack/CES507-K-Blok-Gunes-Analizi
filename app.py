@@ -537,7 +537,7 @@ if st.session_state.hesaplama_yapildi:
 
             if gun_sayisi == 1:
                 eksen_format = "%H:%M"
-                eksen_tick = None
+                eksen_tick = "hour"
             else:
                 eksen_format = "%d.%m"
                 eksen_tick = "day"

@@ -5572,4 +5572,46 @@ with kademe4:
             "Avrupa ortalaması, şebeke ölçekli); çatı sistemleri genelde daha pahalı olduğundan "
             "geri ödeme süresi alt sınırdır. Kur 50,68 TL/USD. Isıtma ısı pompasıyla (SPF 2,6)."
         )
+                # 89. Adım - nSEB 5: BEP Yönetmeliği Madde 23'e göre değerlendirme
+        st.subheader("5. nSEB Değerlendirmesi (BEP Yönetmeliği Madde 23)")
+
+        yenilenebilir_esik = 10.0   # %, BEP Yönetmeliği Madde 23
+        kat_yuksekligi = 3.0        # m, kat sayımı varsayımı
+
+        kullanim_alani = sum(
+            kblok_cati_poligonlari[ad].area
+            * round(kblok_cati_yukseklikleri[ad] / kat_yuksekligi)
+            for ad in kblok_cati_poligonlari
+        )
+
+        nseb_tablo = []
+        for durum, elektrik in [("Eski kabuk", elektrik_eski),
+                                ("Yenilenmiş kabuk", elektrik_yeni)]:
+            yenilenebilir_pay = 100 * min(pv_uretim, elektrik) / elektrik
+            nseb_tablo.append({
+                "Durum": durum,
+                "Isıtma elektriği (kWh/m²·yıl)": round(elektrik / kullanim_alani, 1),
+                "PV sonrası net (kWh/m²·yıl)": round(max(0.0, elektrik - pv_uretim) / kullanim_alani, 1),
+                "Yenilenebilir payı (%)": round(yenilenebilir_pay, 1),
+                "%10 şartı": "Sağlanıyor" if yenilenebilir_pay >= yenilenebilir_esik else "Sağlanmıyor",
+            })
+
+        nseb_df = pd.DataFrame(nseb_tablo)
+        st.dataframe(nseb_df, hide_index=True, use_container_width=True)
+
+        n1, n2 = st.columns(2)
+        n1.metric("Tahmini kullanım alanı", f"{kullanim_alani:,.0f} m²")
+        n2.metric("Yenilenebilir payı (yenilenmiş kabuk)",
+                  f"%{nseb_df['Yenilenebilir payı (%)'].iloc[1]:.1f}",
+                  f"Şart: %{yenilenebilir_esik:.0f}")
+
+        st.caption(
+            "BEP Yönetmeliği Madde 23: NSEB için Enerji Kimlik Belgesi sınıfı B veya daha iyi "
+            "olmalı ve birincil enerji ihtiyacının en az %10'u yenilenebilir kaynaklardan "
+            "karşılanmalıdır. Bu çalışmada yalnızca ısıtma elektriği dikkate alınmıştır; "
+            "aydınlatma, soğutma, sıcak su ve cihaz tüketimleri dahil değildir. Tüm enerji "
+            "elektrik olduğundan birincil enerji katsayısı oranı değiştirmez. EKB sınıfı "
+            "resmî BEP-TR hesabı gerektirdiğinden belirlenmemiştir. Kullanım alanı, kat "
+            "yüksekliği 3 m varsayımıyla çatı alanı × kat sayısıdır."
+        )
                         

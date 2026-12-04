@@ -1279,44 +1279,196 @@ if st.session_state.hesaplama_yapildi:
                     )
 
                     if not karsilastirma_tablosu.empty:
-                        toplam_sutunlari = [
-                            "Tarih / Saat",
-                            "Cephe",
-                            "Hesaplanan Işınım (W/m²)",
-                            "PVGIS (W/m²)",
-                            "Fark (W/m²)"
-                        ]
+                                                # Zaman bilgisini saat ve gün olarak ayır
+                        karsilastirma_tablosu["Zaman"] = pd.to_datetime(
+                            karsilastirma_tablosu["Tarih / Saat"], format="%d.%m.%Y %H:%M"
+                        )
+                        tek_gun = karsilastirma_tablosu["Zaman"].dt.date.nunique() == 1
+
+                        def fark_yuzde(hesaplanan, pvgis):
+                            if pvgis > 0:
+                                return (hesaplanan - pvgis) / pvgis * 100
+                            return None
+
+                        # 1) DÖNEM TOPLAMI - DÖRT CEPHE
+                        ozet_satirlari = []
+
+                        for cephe_adi in cephe_yonleri:
+                            secili = karsilastirma_tablosu[
+                                karsilastirma_tablosu["Cephe"] == cephe_adi
+                            ]
+                            hesap_kwh = secili["Hesaplanan Işınım (W/m²)"].sum() / 1000
+                            pvgis_kwh = secili["PVGIS (W/m²)"].sum() / 1000
+
+                            ozet_satirlari.append({
+                                "Cephe": cephe_adi,
+                                "Hesaplanan (kWh/m²)": hesap_kwh,
+                                "PVGIS (kWh/m²)": pvgis_kwh,
+                                "Fark (%)": fark_yuzde(hesap_kwh, pvgis_kwh)
+                            })
+
+                        ozet_html = pd.DataFrame(ozet_satirlari).to_html(
+                            index=False,
+                            float_format=lambda x: f"{x:.2f}",
+                            classes="gunes-tablosu",
+                            na_rep="—"
+                        )
+
+                        st.markdown("#### 📋 Dönem Toplamı: Hesaplanan ve PVGIS")
+                        st.markdown(
+                            '<div class="tablo-alani">' + ozet_html + '</div>',
+                            unsafe_allow_html=True
+                        )
+                        st.caption(
+                            "Fark (%) = (Hesaplanan − PVGIS) / PVGIS × 100. "
+                            "Negatif değer, hesabın PVGIS'in altında kaldığını gösterir."
+                        )
+
+                        # 2) CEPHE TABLOLARI - 1 gün: saatlik, daha fazlası: günlük
                         cephe_sekmeleri = st.tabs([
                             "🧭 Kuzeydoğu",
                             "☀️ Güneydoğu",
                             "🌤️ Güneybatı",
                             "🧭 Kuzeybatı"
                         ])
-                        for sekme, cephe_adi in zip(
-                            cephe_sekmeleri,
-                            ["Kuzeydoğu", "Güneydoğu", "Güneybatı", "Kuzeybatı"]
-                        ):
+
+                        for sekme, cephe_adi in zip(cephe_sekmeleri, cephe_yonleri):
                             with sekme:
-                            
-                             cephe_tablo = karsilastirma_tablosu[
+                                secili = karsilastirma_tablosu[
                                     karsilastirma_tablosu["Cephe"] == cephe_adi
-                                ][[
-                                    "Tarih / Saat",
+                                ]
+                                                                # Grafik: Hesaplanan (düz) ve PVGIS (kesikli)
+                                isinim_grafik_verisi = secili[[
+                                    "Zaman",
                                     "Hesaplanan Işınım (W/m²)",
-                                    "PVGIS (W/m²)",
-                                    "Fark (W/m²)"
-                                ]].copy()
+                                    "PVGIS (W/m²)"
+                                ]].melt(id_vars="Zaman", var_name="Kaynak", value_name="Işınım")
 
-                             cephe_html = cephe_tablo.to_html(
-                                        index=False,
-                                        float_format=lambda x: f"{x:.2f}",
-                                        classes="gunes-tablosu"
+                                isinim_grafik_verisi["Kaynak"] = isinim_grafik_verisi["Kaynak"].replace({
+                                    "Hesaplanan Işınım (W/m²)": "Hesaplanan",
+                                    "PVGIS (W/m²)": "PVGIS"
+                                })
+
+                                isinim_kaynaklar = ["Hesaplanan", "PVGIS"]
+
+                                isinim_grafik = (
+                                    alt.Chart(isinim_grafik_verisi)
+                                    .mark_line()
+                                    .encode(
+                                        x=alt.X(
+                                            "Zaman:T",
+                                            title="Tarih / Saat",
+                                            axis=alt.Axis(format=eksen_format, labelColor="#FFFFFF",
+                                                          tickCount=eksen_tick, labelAngle=0, grid=False)
+                                        ),
+                                        y=alt.Y(
+                                            "Işınım:Q",
+                                            title=f"{cephe_adi} Cephe Işınımı (W/m²)",
+                                            axis=alt.Axis(labelColor="#FFFFFF")
+                                        ),
+                                        color=alt.Color(
+                                            "Kaynak:N",
+                                            scale=alt.Scale(domain=isinim_kaynaklar, range=["#EF4444", "#38BDF8"]),
+                                            legend=alt.Legend(title=None, labelColor="#FFFFFF", orient="bottom")
+                                        ),
+                                        strokeDash=alt.StrokeDash(
+                                            "Kaynak:N",
+                                            scale=alt.Scale(domain=isinim_kaynaklar, range=[[1, 0], [6, 4]]),
+                                            legend=None
+                                        ),
+                                        size=alt.Size(
+                                            "Kaynak:N",
+                                            scale=alt.Scale(domain=isinim_kaynaklar, range=[4, 2]),
+                                            legend=None
+                                        ),
+                                        tooltip=[
+                                            alt.Tooltip("Zaman:T", title="Tarih", format="%d.%m.%Y %H:%M"),
+                                            alt.Tooltip("Kaynak:N", title="Kaynak"),
+                                            alt.Tooltip("Işınım:Q", title="Işınım (W/m²)", format=".2f")
+                                        ]
                                     )
+                                    .properties(
+                                        height=400,
+                                        background="#1E293B",
+                                        padding={"top": 20, "bottom": 10, "left": 10, "right": 10}
+                                    )
+                                    .configure_view(stroke=None)
+                                    .configure_axis(
+                                        titleColor="#FFFFFF",
+                                        gridColor="#475569",
+                                        domainColor="#64748B",
+                                        tickColor="#64748B"
+                                    )
+                                )
 
-                             st.markdown(
-                                        '<div class="tablo-alani">' + cephe_html + '</div>',
+                                st.altair_chart(isinim_grafik, use_container_width=True)
+
+                                if tek_gun:
+                                    cephe_tablo = pd.DataFrame({
+                                        "Saat": secili["Zaman"].dt.strftime("%H:%M"),
+                                        "Hesaplanan (W/m²)": secili["Hesaplanan Işınım (W/m²)"],
+                                        "PVGIS (W/m²)": secili["PVGIS (W/m²)"],
+                                        "Fark (W/m²)": secili["Hesaplanan Işınım (W/m²)"]
+                                                       - secili["PVGIS (W/m²)"]
+                                    })
+
+                                    toplam_hesap = cephe_tablo["Hesaplanan (W/m²)"].sum()
+                                    toplam_pvgis = cephe_tablo["PVGIS (W/m²)"].sum()
+
+                                    toplam_satiri = {
+                                        "Saat": "TOPLAM (Wh/m²)",
+                                        "Hesaplanan (W/m²)": toplam_hesap,
+                                        "PVGIS (W/m²)": toplam_pvgis,
+                                        "Fark (W/m²)": toplam_hesap - toplam_pvgis
+                                    }
+                                else:
+                                    cephe_tablo = (
+                                        secili.groupby(secili["Zaman"].dt.date)[[
+                                            "Hesaplanan Işınım (W/m²)",
+                                            "PVGIS (W/m²)"
+                                        ]].sum() / 1000
+                                    ).reset_index()
+
+                                    cephe_tablo.columns = [
+                                        "Gün", "Hesaplanan (kWh/m²)", "PVGIS (kWh/m²)"
+                                    ]
+                                    cephe_tablo["Gün"] = pd.to_datetime(
+                                        cephe_tablo["Gün"]
+                                    ).dt.strftime("%d.%m.%Y")
+                                    cephe_tablo["Fark (%)"] = [
+                                        fark_yuzde(h, p) for h, p in zip(
+                                            cephe_tablo["Hesaplanan (kWh/m²)"],
+                                            cephe_tablo["PVGIS (kWh/m²)"]
+                                        )
+                                    ]
+
+                                    toplam_hesap = cephe_tablo["Hesaplanan (kWh/m²)"].sum()
+                                    toplam_pvgis = cephe_tablo["PVGIS (kWh/m²)"].sum()
+
+                                    toplam_satiri = {
+                                        "Gün": "TOPLAM",
+                                        "Hesaplanan (kWh/m²)": toplam_hesap,
+                                        "PVGIS (kWh/m²)": toplam_pvgis,
+                                        "Fark (%)": fark_yuzde(toplam_hesap, toplam_pvgis)
+                                    }
+
+                                cephe_tablo = pd.concat(
+                                    [cephe_tablo, pd.DataFrame([toplam_satiri])],
+                                    ignore_index=True
+                                )
+
+                                cephe_html = cephe_tablo.to_html(
+                                    index=False,
+                                    float_format=lambda x: f"{x:.2f}",
+                                    classes="gunes-tablosu",
+                                    na_rep="—"
+                                )
+
+                                st.markdown(
+                                    '<div class="tablo-alani">' + cephe_html + '</div>',
                                     unsafe_allow_html=True
                                 )
+                        
                                             # ISINIM BILESENLERI KARSILASTIRMA TABLOSU
                         st.markdown("<div style='height:30px;'></div>", unsafe_allow_html=True)
                         st.markdown(

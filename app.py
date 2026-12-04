@@ -595,9 +595,9 @@ if st.session_state.hesaplama_yapildi:
                             "TarihSaat:T",
                             title="Tarih / Saat",
                            axis=alt.Axis(
-                                format="%d.%m",
+                                format=eksen_format,
                                 labelColor="#FFFFFF",
-                                tickCount="day",
+                                tickCount=eksen_tick,
                                 labelAngle=0,
                                 grid=False
                             )
@@ -712,9 +712,9 @@ if st.session_state.hesaplama_yapildi:
                             "TarihSaat:T",
                             title="Tarih / Saat",
                             axis=alt.Axis(
-                                format="%d.%m",
+                                format=eksen_format,
                                 labelColor="#FFFFFF",
-                                tickCount="day",
+                                tickCount=eksen_tick,
                                 labelAngle=0,
                                 grid=False
                             )
@@ -831,9 +831,9 @@ if st.session_state.hesaplama_yapildi:
                             "TarihSaat:T",
                             title="Tarih / Saat",
                             axis=alt.Axis(
-                                format="%d.%m",
+                                format=eksen_format,
                                 labelColor="#FFFFFF",
-                                tickCount={"interval": "day", "step": 1},
+                                tickCount=eksen_tick,
                                 labelAngle=0,
                                 grid=False
                             )
@@ -1089,8 +1089,8 @@ if st.session_state.hesaplama_yapildi:
                                 x=alt.X(
                                     "TarihSaat:T",
                                     title="Tarih / Saat",
-                                    axis=alt.Axis(format="%d.%m", labelColor="#FFFFFF",
-                                                  tickCount="day", labelAngle=0, grid=False)
+                                    axis=alt.Axis(format=eksen_format, labelColor="#FFFFFF",
+                                                  tickCount=eksen_tick, labelAngle=0, grid=False)
                                 ),
                                 y=alt.Y(
                                     "Açı:Q",

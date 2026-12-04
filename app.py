@@ -1591,15 +1591,6 @@ with kademe3:
         "Ön Alçak Kademe 1": 6.0,
         "Ön Alçak Kademe 2": 3.0
     }
-        # K Blok çatı bölümlerinin birleşik geometrisi
-    kblok_birlesik_geometri = unary_union(
-        list(kblok_cati_poligonlari.values())
-    )
-    st.write("K Blok birleşik geometri türü:", kblok_birlesik_geometri.geom_type)
-    st.write(
-    "K Blok ayrı poligon sayısı:",
-    len(kblok_birlesik_geometri.geoms)
-)
         # K Blok cephe analizi için çatı sınırlarının kenarları
     kblok_cephe_kenarlari = []
 
@@ -1639,12 +1630,6 @@ with kademe3:
             (dis_azimut - cephe_yonleri[yon] + 180) % 360 - 180
         )
     )
-
-        print(
-            f"Kenar {sira} | {kenar['bolum']} | "
-            f"Uzunluk: {uzunluk:.2f} m | "
-            f"Doğrultu: {dogrultu:.2f}° | Dış Azimut: {dis_azimut:.2f}°"
-        )
             # Kenarları dört cephe yönüne göre gruplandır
     cephe_kenar_gruplari = {
         yon: [] for yon in cephe_yonleri
@@ -1652,74 +1637,10 @@ with kademe3:
 
     for kenar in kblok_cephe_kenarlari:
         cephe_kenar_gruplari[kenar["cephe_yonu"]].append(kenar)
-            # Cephe gruplarındaki kenar numaralarını göster
-    for yon, kenarlar in cephe_kenar_gruplari.items():
-        numaralar = [
-            kblok_cephe_kenarlari.index(kenar) + 1
-            for kenar in kenarlar
-        ]
-        print(f"{yon}: {numaralar}")
-            # Diğer çatı bölümlerine yakın kenarları belirle
+        # Diğer çatı bölümlerine yakın kenarları belirle
     from shapely.geometry import LineString
-
-    for sira, kenar in enumerate(kblok_cephe_kenarlari, start=1):
-        cizgi = LineString([kenar["baslangic"], kenar["bitis"]])
-
-        mesafeler = [
-            cizgi.distance(poligon)
-            for ad, poligon in kblok_cati_poligonlari.items()
-            if ad != kenar["bolum"]
-        ]
-
-        print(f"Kenar {sira} | Diğer bölüme en yakın: {min(mesafeler):.2f} m")
-            # Cephe analizinde kullanılacak yükseklikler
-            # K Blok kenarlarının dış sınır kontrolü
-        dis_sinir_sonuclari = []
-    for sira, kenar in enumerate(kblok_cephe_kenarlari, start=1):
-         cizgi = LineString([kenar["baslangic"], kenar["bitis"]])
-
-         dis_sinir_uzunlugu = cizgi.intersection(
-            kblok_birlesik_geometri.boundary
-        ).length
-         ic_sinir_uzunlugu = max(
-            0.0,
-            kenar["uzunluk"] - dis_sinir_uzunlugu
-        )
-
-         print(
-            f"Kenar {sira}: "
-            f"Dış sınır {dis_sinir_uzunlugu:.2f} m / "
-            f"Toplam {kenar['uzunluk']:.2f} m"
-        )
-         dis_sinir_sonuclari.append({
-            "İç Sınır (m)": round(ic_sinir_uzunlugu, 2),
-            "Çatı Bölümü": kenar["bolum"],
-            "Çatı Yüksekliği (m)": {
-            "Ana Çatı": 15.0,
-            "Arka Çıkıntı 18m": 18.0,
-            "Arka Çıkıntı 21m": 21.0,
-            "Ön Alçak Kademe 1": 6.0,
-            "Ön Alçak Kademe 2": 3.0
-        }[kenar["bolum"]],
-            "Kenar No": sira,
-            "Cephe Yönü": kenar["cephe_yonu"],
-            "Dış Sınır (m)": round(dis_sinir_uzunlugu, 2),
-            "Toplam Uzunluk (m)": round(kenar["uzunluk"], 2)
-        })
-    st.subheader("K Blok - 18 Kenarın Dış Sınır Kontrolü")
-    st.dataframe(pd.DataFrame(dis_sinir_sonuclari), hide_index=True)
-    cephe_bolum_yukseklikleri = {
-        "Ana Çatı": 15.0,
-        "Arka Çıkıntı 18m": 18.0,
-        "Arka Çıkıntı 21m": 21.0,
-        "Ön Alçak Kademe 1": 6.0,
-        "Ön Alçak Kademe 2": 3.0
-    }
-
-    for kenar in kblok_cephe_kenarlari:
-        kenar["yukseklik"] = cephe_bolum_yukseklikleri[kenar["bolum"]]
-            # Ön kademeli cephelerin dikey yükseklik aralıkları
-        on_cephe_yukseklik_araliklari = {
+        # Ön kademeli cephelerin dikey yükseklik aralıkları
+    on_cephe_yukseklik_araliklari = {
         # Ana çatı (15 m)
         2: (0.0, 15.0),    # KB dış cephe
         3: (6.0, 15.0),    # GB, Ön Kademe 1'in üstündeki cam cephe
@@ -1869,7 +1790,8 @@ with kademe3:
     st.subheader("3. Kademe - Saatlik Ön Cephe Gölge Analizi")
     st.dataframe(saatlik_golge_df, use_container_width=True)
     if "karsilastirma_tablosu" in locals() and not karsilastirma_tablosu.empty:
-        st.subheader("3.3 - Gölgeli ve Gölgesiz Cephe Güneş Kazancı Karşılaştırması")
+        st.subheader("3.3 - Komşu Binaların Cephe Güneş Kazancına Etkisi (Gölgeli / Gölgesiz)")
+        st.caption("Bu tablo yalnızca komşu bina gölgesini içerir. K Blok'un kendi gölgesiyle birleşik sonuçlar 'Detaylı Gölge ve Enerji Kaybı' sekmesindedir.")
         golge_eslestirme = saatlik_golge_df.copy()
 
         golge_eslestirme["Tarih / Saat"] = pd.to_datetime(
@@ -1905,12 +1827,32 @@ with kademe3:
             / birlesik_tablo["Gölgesiz Işınım (W/m²)"].replace(0, float("nan"))
             * 100
         ).fillna(0).round(2)
-        ozet_tablo = (
-            birlesik_tablo.groupby("Cephe Yönü", as_index=False)[
-                ["Gölgesiz Işınım (W/m²)", "Gölgeli Işınım (W/m²)"]
-            ]
-            .mean()
+                # Kayıp oranı kenar alanına göre ağırlıklı hesaplanır
+        kenar_alanlari = {
+            yuzey["kenar_no"]: yuzey["alan"] for yuzey in on_cephe_yuzeyleri
+        }
+        birlesik_tablo["Alan (m²)"] = birlesik_tablo["Kenar No"].map(kenar_alanlari)
+
+        birlesik_tablo["Gölgesiz × Alan"] = (
+            birlesik_tablo["Gölgesiz Işınım (W/m²)"] * birlesik_tablo["Alan (m²)"]
         )
+        birlesik_tablo["Gölgeli × Alan"] = (
+            birlesik_tablo["Gölgeli Işınım (W/m²)"] * birlesik_tablo["Alan (m²)"]
+        )
+
+        alan_toplamlari = birlesik_tablo.groupby("Cephe Yönü", as_index=False)[
+            ["Gölgesiz × Alan", "Gölgeli × Alan", "Alan (m²)"]
+        ].sum()
+
+        ozet_tablo = pd.DataFrame({
+            "Cephe Yönü": alan_toplamlari["Cephe Yönü"],
+            "Gölgesiz Işınım (W/m²)": (
+                alan_toplamlari["Gölgesiz × Alan"] / alan_toplamlari["Alan (m²)"]
+            ),
+            "Gölgeli Işınım (W/m²)": (
+                alan_toplamlari["Gölgeli × Alan"] / alan_toplamlari["Alan (m²)"]
+            )
+        })
 
         ozet_tablo["Kayıp (%)"] = (
             100
@@ -1922,12 +1864,9 @@ with kademe3:
         ).fillna(0).round(2)
 
         st.dataframe(ozet_tablo.round(2), hide_index=True, use_container_width=True)
-        enerji_tablo = (
-            birlesik_tablo.groupby("Cephe Yönü", as_index=False)[
-                ["Gölgesiz Işınım (W/m²)", "Gölgeli Işınım (W/m²)"]
-            ]
-            .mean()
-        )
+        enerji_tablo = ozet_tablo[
+            ["Cephe Yönü", "Gölgesiz Işınım (W/m²)", "Gölgeli Işınım (W/m²)"]
+        ].copy()
 
         enerji_tablo["Gölgesiz Enerji (kWh/m²)"] = (
             enerji_tablo["Gölgesiz Işınım (W/m²)"]
@@ -2069,19 +2008,18 @@ with kademe3:
                 golge_uzunlugu = bina["Tahmini Yükseklik (m)"] / math.tan(
                     math.radians(yukseklik_acisi)
                 )
-                
-            golge_bitis_x = (
-                bina["X (m)"]
-                + golge_uzunlugu * math.sin(math.radians(golge_azimutu))
-            )
 
-            golge_bitis_y = (
-                bina["Y (m)"]
-                + golge_uzunlugu * math.cos(math.radians(golge_azimutu))
-            )
- 
+                golge_bitis_x = (
+                    bina["X (m)"]
+                    + golge_uzunlugu * math.sin(math.radians(golge_azimutu))
+                )
 
-            golge_sonuclari.append({
+                golge_bitis_y = (
+                    bina["Y (m)"]
+                    + golge_uzunlugu * math.cos(math.radians(golge_azimutu))
+                )
+
+                golge_sonuclari.append({
                     "Tarih": veri["Tarih"],
                     "Saat": veri["Saat (Türkiye)"],
                     "Bina": bina["Bina"],
@@ -2090,8 +2028,8 @@ with kademe3:
                     "Gölge Yönü": yon_belirle(golge_azimutu),
                     "Gölge Bitiş X (m)": round(golge_bitis_x, 2),
                     "Gölge Bitiş Y (m)": round(golge_bitis_y, 2)
-
                 })
+
 
         st.dataframe(
             pd.DataFrame(golge_sonuclari),
@@ -2123,7 +2061,7 @@ with kademe3:
                     "Tarih": veri["Tarih"],
                     "Saat": veri["Saat (Türkiye)"],
                     "Bina": bina_adi,
-                    "Gölge İzdüşümü (m²)": round(golge.area, 2)
+                    "Gölge İzdüşümü (m²)": round(golge.difference(bilgi["poligon"]).area, 2)
                 })
 
         st.markdown("#### Geometrik Zemin Gölge İzdüşümleri")
@@ -2147,10 +2085,6 @@ with kademe3:
 
             for cati_adi, cati_poligonu in kblok_cati_poligonlari.items():
                 cati_yuksekligi = kblok_cati_yukseklikleri[cati_adi]
-
-                # Birleşik arka çıkıntılarda en düşük seviye esas alınır.
-                if isinstance(cati_yuksekligi, tuple):
-                    cati_yuksekligi = min(cati_yuksekligi)
 
                 golgeler = []
 
@@ -2348,6 +2282,7 @@ with kademe3:
                 ],
                 layout=fig_binalar.layout
             )
+        fig_temel.layout.annotations = []
         # Dört mevsim için örnek günler
         mevsim_tarihleri = {
                 "İlkbahar": "2023-03-21",
@@ -2421,6 +2356,39 @@ with kademe3:
                                         fillcolor="rgba(70,70,70,0.35)",
                                         line=dict(color="rgba(70,70,70,0.5)"),
                                         name="Gölge - " + bina_adi,
+                                        showlegend=False
+                                    ))
+                             # K Blok'un kendi gölgesi (5 çatı bölümü, mavi)
+                            kblok_golgeleri = [
+                                golge_alani_hesapla(
+                                    kblok_cati_poligonlari[ad],
+                                    kblok_cati_yukseklikleri[ad],
+                                    veri["Yükseklik"],
+                                    veri["Azimut"] % 360
+                                )
+                                for ad in kblok_cati_poligonlari
+                            ]
+
+                            kblok_golge = unary_union(kblok_golgeleri).difference(
+                                unary_union(list(kblok_cati_poligonlari.values()))
+                            )
+
+                            if not kblok_golge.is_empty:
+                                parcalar = (
+                                    [kblok_golge] if kblok_golge.geom_type == "Polygon"
+                                    else [g for g in kblok_golge.geoms if g.geom_type == "Polygon"]
+                                )
+
+                                for parca in parcalar:
+                                    x, y = parca.exterior.xy
+                                    fig_saatlik.add_trace(go.Scatter(
+                                        x=list(x),
+                                        y=list(y),
+                                        mode="lines",
+                                        fill="toself",
+                                        fillcolor="rgba(30,64,175,0.35)",
+                                        line=dict(color="rgba(30,64,175,0.6)"),
+                                        name="Gölge - K Blok",
                                         showlegend=False
                                     ))
 

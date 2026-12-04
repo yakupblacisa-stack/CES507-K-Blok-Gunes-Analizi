@@ -6,9 +6,7 @@ import pvlib
 from pvlib.iotools import get_pvgis_hourly
 import pandas as pd
 import altair as alt
-import numpy as np
 import plotly.graph_objects as go
-import io
 from shapely.geometry import Polygon, Point, box
 from shapely.affinity import translate
 from shapely.ops import unary_union
@@ -239,12 +237,13 @@ def cephe_gelis_acisi_hesapla(gunes_yuksekligi, gunes_azimutu, cephe_azimutu):
 
     return math.degrees(math.acos(cos_theta))
 
-# K Blok cephe yönleri (Google Earth ölçümüne göre)
+# K Blok cephe yönleri: KML'deki dış duvar kenarlarının
+# uzunluk ağırlıklı ortalaması (kuzey = 0°, saat yönünde)
 cephe_yonleri = {
-    "Kuzeydoğu": 23.81,
-    "Güneydoğu": 114.79,
-    "Güneybatı": 201.95,
-    "Kuzeybatı": 291.12
+    "Kuzeydoğu": 25.6,
+    "Güneydoğu": 113.8,
+    "Güneybatı": 203.0,
+    "Kuzeybatı": 295.6
 }
 
 def pvlib_cephe_gelis_acisi_hesapla(zenit, azimut, cephe_azimutu):
@@ -337,7 +336,7 @@ p, label {
     display: none !important;
 }
 /* Dört cephe seçim butonu */
-div[data-testid="stSegmentedControl"] [data-baseweb="button-group"] { {
+div[data-testid="stSegmentedControl"] [data-baseweb="button-group"] {
     display: flex !important;
     width: 100% !important;
     gap: 8px !important;
@@ -532,12 +531,23 @@ if st.session_state.hesaplama_yapildi:
             )
 
             grafik_verisi = grafik_verisi.set_index("TarihSaat")
+            
+            # Yatay eksen: 1 gün seçilirse saat, daha fazlaysa gün gösterilir
+            gun_sayisi = grafik_verisi.index.normalize().nunique()
 
-            ortak_tab, zenit_tab, yukseklik_tab, azimut_tab = st.tabs([
+            if gun_sayisi == 1:
+                eksen_format = "%H:%M"
+                eksen_tick = None
+            else:
+                eksen_format = "%d.%m"
+                eksen_tick = "day"
+
+            ortak_tab, zenit_tab, yukseklik_tab, azimut_tab,cephe_tab = st.tabs([
                 "📋 Ortak Güneş Parametreleri",
                 "☀️ Zenit Açısı",
                 "📈 Güneş Yüksekliği",
-                "🧭 Güneş Azimutu"
+                "🧭 Güneş Azimutu",
+                "📐 Cephe Geliş Açıları"
             ])
             with ortak_tab:
                 st.markdown("#### 📊 Ortak Güneş Parametreleri")
@@ -921,232 +931,9 @@ if st.session_state.hesaplama_yapildi:
                     '<div class="tablo-alani">' + azimut_html + '</div>',
                     unsafe_allow_html=True
                 )
-            # 3D GÜNEŞ SİMÜLASYONU
-            st.markdown("### ☀️ 3D Güneş Konumu Simülasyonu")
-            st.markdown("#### 🏢 Örnek Bina Ölçüleri")
-
-            col_b1, col_b2, col_b3 = st.columns(3)
-
-            with col_b1:
-                bina_genislik = st.number_input("Bina Genişliği (m)", value=20.58)
-
-            with col_b2:
-                bina_uzunluk = st.number_input("Bina Uzunluğu (m)", value=31.30)
-
-            with col_b3:
-                bina_yukseklik = st.number_input("Bina Yüksekliği (m)", value=21.0)
-                        # Örnek binanın 3 boyutlu modeli
-            x = bina_genislik / 2
-            y = bina_uzunluk / 2
-            h = bina_yukseklik
-
-            fig_3d = go.Figure()
-
-            fig_3d.add_trace(go.Mesh3d(
-                x=[-x, x, x, -x, -x, x, x, -x],
-                y=[-y, -y, y, y, -y, -y, y, y],
-                z=[0, 0, 0, 0, h, h, h, h],
-                alphahull=0,
-                color="#38BDF8",
-                opacity=0.8,
-                name="Örnek Bina"
-            ))
-                    # Güneşin 3D konumunu hesapla
-            gunes_verisi = tablo[
-                tablo["Güneş Yüksekliği (α)"] > 0
-            ].copy()
-
-            if not gunes_verisi.empty:
-                ilk = gunes_verisi.iloc[0]
-
-                yukseklik = math.radians(
-                    ilk["Güneş Yüksekliği (α)"]
-                )
-                azimut = math.radians(
-                    ilk["Güneş Azimut Açısı (γs)"]
-                )
-
-                mesafe = max(bina_genislik, bina_uzunluk) * 3
-
-                gunes_x = -mesafe * math.cos(yukseklik) * math.sin(azimut)
-                gunes_y = -mesafe * math.cos(yukseklik) * math.cos(azimut)
-                gunes_z = mesafe * math.sin(yukseklik)
-
-                fig_3d.add_trace(go.Scatter3d(
-                    x=[gunes_x],
-                    y=[gunes_y],
-                    z=[gunes_z],
-                    mode="markers+text",
-                    marker=dict(size=12, color="#FACC15"),
-                    text=[
-                        f'Azimut: {ilk["Güneş Azimut Açısı (γs)"]:.2f}°'
-                        f'<br>Yükseklik: {ilk["Güneş Yüksekliği (α)"]:.2f}°'
-                        f'<br>Zenit: {ilk["Zenit Açısı (θz)"]:.2f}°'
-                    ],
-                    textposition="top center",
-                    name="Güneş"
-                ))
-
-            fig_3d.update_layout(
-                height=550,
-                paper_bgcolor="#0F172A",
-                font=dict(color="white"),
-                scene=dict(
-                    xaxis_title="Doğu - Batı (m)",
-                    yaxis_title="Kuzey - Güney (m)",
-                    zaxis_title="Yükseklik (m)",
-                    aspectmode="data"
-                ),
-                margin=dict(l=0, r=0, t=0, b=0)
-            )
-        
-
-            # ANİMASYON KODU BURAYA
-            # Güneşin saatlik hareket animasyonu
-            if not gunes_verisi.empty:
-                animasyon_kareleri = []
-
-                for sira, satir in gunes_verisi.reset_index(drop=True).iterrows():
-                    alpha = math.radians(satir["Güneş Yüksekliği (α)"])
-                    gamma = math.radians(satir["Güneş Azimut Açısı (γs)"])
-
-                    gx = -mesafe * math.cos(alpha) * math.sin(gamma)
-                    gy = -mesafe * math.cos(alpha) * math.cos(gamma)
-                    gz = mesafe * math.sin(alpha)
-
-                    animasyon_kareleri.append(
-                        go.Frame(
-                            data=[
-                                go.Scatter3d(
-                                    x=[gx],
-                                    y=[gy],
-                                    z=[gz],
-                                    mode="markers+text",
-                                    marker=dict(size=12, color="#FACC15"),
-                                    text=[
-                                    f'Azimut: {satir["Güneş Azimut Açısı (γs)"]:.2f}°'
-                                    f'<br>Yükseklik: {satir["Güneş Yüksekliği (α)"]:.2f}°'
-                                    f'<br>Zenit: {satir["Zenit Açısı (θz)"]:.2f}°'
-                                ],
-                                textposition="top center",
-                                    name="Güneş"
-                                )
-                            ],
-                            traces=[1],
-                            name=str(sira)
-                        )
-                    )
-
-                fig_3d.frames = animasyon_kareleri
-
-                fig_3d.update_layout(
-                    updatemenus=[
-                        dict(
-                            type="buttons",
-                            direction="left",
-                            x=0.05,
-                            y=1.1,
-                            buttons=[
-                                dict(
-                                    label="▶ Oynat",
-                                    method="animate",
-                                    args=[
-                                        None,
-                                        {
-                                            "frame": {
-                                                "duration": 400,
-                                                "redraw": True
-                                            },
-                                            "fromcurrent": True,
-                                            "transition": {"duration": 0}
-                                        }
-                                    ]
-                                ),
-                                dict(
-                                    label="⏸ Duraklat",
-                                    method="animate",
-                                    args=[
-                                        [None],
-                                        {
-                                            "mode": "immediate",
-                                            "frame": {
-                                                "duration": 0,
-                                                "redraw": False
-                                            },
-                                            "transition": {"duration": 0}
-                                        }
-                                    ]
-                                )
-                            ]
-                        )
-                    ]
-                )
-                # Tarih ve saat seçme çubuğu
-                fig_3d.update_layout(
-                    sliders=[
-                        dict(
-                            active=0,
-                            currentvalue={
-                                "prefix": "Seçilen Tarih / Saat: "
-                            },
-                            pad={"t": 50},
-                            steps=[
-                                dict(
-                                    method="animate",
-                                    label=f'{satir["Tarih"]} {satir["Saat (Türkiye)"]}',
-                                    args=[
-                                        [str(sira)],
-                                        {
-                                            "mode": "immediate",
-                                            "frame": {
-                                                "duration": 0,
-                                                "redraw": True
-                                            },
-                                            "transition": {
-                                                "duration": 0
-                                            }
-                                        }
-                                    ]
-                                )
-                                for sira, satir in gunes_verisi.reset_index(drop=True).iterrows()
-                            ]
-                        )
-                    ]
-                )
-        
-            st.plotly_chart(fig_3d, use_container_width=True)
-                    # 3D simülasyonda gösterilen güneş açıları
-            if not gunes_verisi.empty:
-                st.markdown("#### ☀️ Güneş Konumu Açıları")
-
-                st.info(
-                    "Aşağıdaki değerler animasyonun başlangıç saatine aittir. "
-                    "Hareketli değerleri sonraki adımda 3D grafiğe ekleyeceğiz."
-                )
-
-                ilk = gunes_verisi.iloc[0]
-
-                aci_col1, aci_col2, aci_col3 = st.columns(3)
-
-                with aci_col1:
-                    st.metric(
-                        "🧭 Azimut (γs)",
-                        f'{ilk["Güneş Azimut Açısı (γs)"]:.2f}°'
-                    )
-
-                with aci_col2:
-                    st.metric(
-                        "☀️ Güneş Yüksekliği (α)",
-                        f'{ilk["Güneş Yüksekliği (α)"]:.2f}°'
-                    )
-
-                with aci_col3:
-                    st.metric(
-                        "📐 Zenit (θz)",
-                        f'{ilk["Zenit Açısı (θz)"]:.2f}°'
-                    )
-            # SONUÇ TABLOSU
             csv_verisi = tablo.to_csv(index=False).encode("utf-8-sig")
+
+             # SONUÇ TABLOSU
 
             st.markdown("""
             <style>
@@ -1174,7 +961,7 @@ if st.session_state.hesaplama_yapildi:
                 z-index: 1;
             }
 
-            table.gunes-tablosu td {l
+            table.gunes-tablosu td {
                 background-color: #1E293B;
                 color: #FFFFFF;
                 padding: 10px;
@@ -1196,12 +983,178 @@ if st.session_state.hesaplama_yapildi:
 
 
             cephe_tablosu = tablo[cephe_sutunlari]
+            
+            with cephe_tab:
+                st.markdown("#### 📐 K Blok Cephe Geliş Açıları")
+
+                
+                # Dört cephe tek grafikte: hesaplanan (düz) ve pvlib (kesikli)
+                dort_cephe_listesi = []
+
+                for cephe_adi in cephe_yonleri:
+                    for kaynak, sutun in [
+                        ("Hesaplanan", f"{cephe_adi} Geliş Açısı (°)"),
+                        ("pvlib", f"pvlib {cephe_adi} Geliş Açısı (°)")
+                    ]:
+                        parca = grafik_verisi[[sutun]].reset_index()
+                        parca.columns = ["TarihSaat", "Açı"]
+                        parca["Cephe"] = cephe_adi
+                        parca["Kaynak"] = kaynak
+                        dort_cephe_listesi.append(parca)
+
+                dort_cephe_verisi = pd.concat(dort_cephe_listesi, ignore_index=True)
+
+                dort_cephe_grafik = (
+                    alt.Chart(dort_cephe_verisi)
+                    .mark_line(strokeWidth=3)
+                    .encode(
+                        x=alt.X(
+                            "TarihSaat:T",
+                            title="Tarih / Saat",
+                            axis=alt.Axis(format=eksen_format, labelColor="#FFFFFF",
+                                          tickCount=eksen_tick, labelAngle=0, grid=False)
+                        ),
+                        y=alt.Y(
+                            "Açı:Q",
+                            title="Cephe Geliş Açısı (°)",
+                            axis=alt.Axis(labelColor="#FFFFFF")
+                        ),
+                        color=alt.Color(
+                            "Cephe:N",
+                            scale=alt.Scale(
+                                domain=list(cephe_yonleri),
+                                range=["#38BDF8", "#FACC15", "#EF4444", "#22C55E"]
+                            ),
+                            legend=alt.Legend(title="Cephe", labelColor="#FFFFFF",
+                                              titleColor="#FFFFFF", orient="bottom")
+                        ),
+                        strokeDash=alt.StrokeDash(
+                            "Kaynak:N",
+                            scale=alt.Scale(domain=["Hesaplanan", "pvlib"], range=[[1, 0], [6, 4]]),
+                            legend=alt.Legend(title="Hesaplama", labelColor="#FFFFFF",
+                                              titleColor="#FFFFFF", orient="bottom")
+                        ),
+                        tooltip=[
+                            alt.Tooltip("TarihSaat:T", title="Tarih", format="%d.%m.%Y %H:%M"),
+                            alt.Tooltip("Cephe:N", title="Cephe"),
+                            alt.Tooltip("Kaynak:N", title="Hesaplama"),
+                            alt.Tooltip("Açı:Q", title="Açı (°)", format=".2f")
+                        ]
+                    )
+                    .properties(
+                        height=450,
+                        background="#1E293B",
+                        padding={"top": 20, "bottom": 10, "left": 10, "right": 10}
+                    )
+                    .configure_view(stroke=None)
+                    .configure_axis(
+                        titleColor="#FFFFFF",
+                        gridColor="#475569",
+                        domainColor="#64748B",
+                        tickColor="#64748B"
+                    )
+                )
+
+                st.altair_chart(dort_cephe_grafik, use_container_width=True)
+
+                cephe_sekmeleri = st.tabs([
+                    "🧭 Kuzeydoğu",
+                    "☀️ Güneydoğu",
+                    "🌤️ Güneybatı",
+                    "🧭 Kuzeybatı"
+                ])
+
+                for sekme, ad in zip(cephe_sekmeleri, cephe_yonleri):
+                    with sekme:
+                        cephe_grafik_verisi = grafik_verisi[[
+                            f"{ad} Geliş Açısı (°)",
+                            f"pvlib {ad} Geliş Açısı (°)"
+                        ]].reset_index().melt(
+                            id_vars="TarihSaat",
+                            var_name="Kaynak",
+                            value_name="Açı"
+                        )
+
+                        cephe_grafik_verisi["Kaynak"] = cephe_grafik_verisi["Kaynak"].replace({
+                            f"{ad} Geliş Açısı (°)": "Hesaplanan Geliş Açısı (θ)",
+                            f"pvlib {ad} Geliş Açısı (°)": "pvlib Geliş Açısı (θ)"
+                        })
+
+                        kaynaklar = ["Hesaplanan Geliş Açısı (θ)", "pvlib Geliş Açısı (θ)"]
+
+                        cephe_grafik = (
+                            alt.Chart(cephe_grafik_verisi)
+                            .mark_line()
+                            .encode(
+                                x=alt.X(
+                                    "TarihSaat:T",
+                                    title="Tarih / Saat",
+                                    axis=alt.Axis(format="%d.%m", labelColor="#FFFFFF",
+                                                  tickCount="day", labelAngle=0, grid=False)
+                                ),
+                                y=alt.Y(
+                                    "Açı:Q",
+                                    title=f"{ad} Cephe Geliş Açısı (°)",
+                                    axis=alt.Axis(labelColor="#FFFFFF")
+                                ),
+                                color=alt.Color(
+                                    "Kaynak:N",
+                                    scale=alt.Scale(domain=kaynaklar, range=["#EF4444", "#38BDF8"]),
+                                    legend=alt.Legend(title=None, labelColor="#FFFFFF", orient="bottom")
+                                ),
+                                strokeDash=alt.StrokeDash(
+                                    "Kaynak:N",
+                                    scale=alt.Scale(domain=kaynaklar, range=[[1, 0], [6, 4]]),
+                                    legend=None
+                                ),
+                                size=alt.Size(
+                                    "Kaynak:N",
+                                    scale=alt.Scale(domain=kaynaklar, range=[4, 2]),
+                                    legend=None
+                                ),
+                                tooltip=[
+                                    alt.Tooltip("TarihSaat:T", title="Tarih", format="%d.%m.%Y %H:%M"),
+                                    alt.Tooltip("Kaynak:N", title="Hesaplama"),
+                                    alt.Tooltip("Açı:Q", title="Açı (°)", format=".2f")
+                                ]
+                            )
+                            .properties(
+                                height=450,
+                                background="#1E293B",
+                                padding={"top": 20, "bottom": 10, "left": 10, "right": 10}
+                            )
+                            .configure_view(stroke=None)
+                            .configure_axis(
+                                titleColor="#FFFFFF",
+                                gridColor="#475569",
+                                domainColor="#64748B",
+                                tickColor="#64748B"
+                            )
+                        )
+
+                        st.altair_chart(cephe_grafik, use_container_width=True)
+                        secili_tablo = cephe_tablosu[[
+                            "Tarih",
+                            "Saat (Türkiye)",
+                            f"{ad} Geliş Açısı (°)",
+                            f"pvlib {ad} Geliş Açısı (°)",
+                            f"{ad} Fark (°)"
+                        ]].copy()
+
+                        secili_html = secili_tablo.to_html(
+                            index=False,
+                            float_format=lambda x: f"{x:.2f}",
+                            classes="gunes-tablosu",
+                            na_rep="—"
+                        )
+
+                        st.markdown(
+                            '<div class="tablo-alani">' + secili_html + '</div>',
+                            unsafe_allow_html=True
+                        )
 
         with kademe2:
-            isinim_tab, gelis_tab = st.tabs([
-            "☀️ Işınım Hesapları",
-            "📐 Cephe Geliş Açıları"
-            ])
+            isinim_tab = st.container()
         with isinim_tab:
                     # DORT CEPHE - BIZIM HESAPLAMAMIZ VE PVGIS KARSILASTIRMASI
             st.markdown("### ☀️ K Blok Cephelerine Gelen Toplam Güneş Işınımı Karşılaştırması")
@@ -1426,37 +1379,7 @@ if st.session_state.hesaplama_yapildi:
                 except Exception as hata:
                     st.warning(f"Karşılaştırma yapılamadı: {hata}")
 
-        with gelis_tab:
-            st.markdown("### 📐 K Blok Cephe Geliş Açıları")
-
-            cephe_sekmeleri = st.tabs([
-                "🧭 Kuzeydoğu",
-                "☀️ Güneydoğu",
-                "🌤️ Güneybatı",
-                "🧭 Kuzeybatı"
-            ])
-
-            for sekme, ad in zip(cephe_sekmeleri, cephe_yonleri):
-                with sekme:
-                    secili_tablo = cephe_tablosu[[
-                        "Tarih",
-                        "Saat (Türkiye)",
-                        f"{ad} Geliş Açısı (°)",
-                        f"pvlib {ad} Geliş Açısı (°)",
-                        f"{ad} Fark (°)"
-                    ]].copy()
-
-                    secili_html = secili_tablo.to_html(
-                        index=False,
-                        float_format=lambda x: f"{x:.2f}",
-                        classes="gunes-tablosu",
-                        na_rep="—"
-                    )
-
-                    st.markdown(
-                        '<div class="tablo-alani">' + secili_html + '</div>',
-                        unsafe_allow_html=True
-                    )
+                
 if "sonuclar" not in locals():
     st.stop()                    
 with kademe3:
@@ -1673,17 +1596,18 @@ with kademe3:
         # Ön cephe için dikey yüzey adaylarını oluştur
     on_cephe_yuzeyleri = []
 
-    for kenar_no, (alt, ust) in on_cephe_yukseklik_araliklari.items():
+    for kenar_no, (alt_h, ust_h) in on_cephe_yukseklik_araliklari.items():
         kenar = kblok_cephe_kenarlari[kenar_no - 1]
 
         on_cephe_yuzeyleri.append({
             "kenar_no": kenar_no,
             "baslangic": kenar["baslangic"],
             "bitis": kenar["bitis"],
-            "alt_yukseklik": alt,
-            "ust_yukseklik": ust,
-            "alan": kenar["uzunluk"] * (ust - alt)
+            "alt_yukseklik": alt_h,
+            "ust_yukseklik": ust_h,
+            "alan": kenar["uzunluk"] * (ust_h - alt_h)
         })
+
             # Cephedeki bir noktanın komşu bina gölgesinde kalıp kalmadığını kontrol et
     def cephe_noktasi_golgede_mi(x, y, z, gunes_yuksekligi, gunes_azimutu):
         if gunes_yuksekligi <= 0:

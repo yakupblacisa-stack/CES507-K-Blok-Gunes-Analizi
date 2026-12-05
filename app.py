@@ -4617,21 +4617,28 @@ with kademe4:
 
     with st.spinner("Gölge etkisi hesaplanıyor (12 temsili gün, tüm paneller)..."):
         for ay, gun_sayisi in gun_sayilari.items():
-            gun_verisi = poa[(poa.index.month == ay) & (poa.index.day == 21)]
+            # Işınım: ayın tüm günlerinin saatlik ortalaması (ortalama gün)
+            ay_verisi = poa[poa.index.month == ay]
+            gun_verisi = ay_verisi.groupby(
+                [ay_verisi.index.hour, ay_verisi.index.minute]
+            )[["poa_direct", "poa_sky_diffuse", "poa_ground_diffuse"]].mean()
+
+            # Güneş konumu ve gölge: ayın 21'i
+            g_tarih = pd.Timestamp(2023, ay, 21).date()
+            g_delta = deklinasyon_hesapla(g_tarih)
+
             ay_toplam = 0.0
             ay_kayip = 0.0
 
-            for zaman, satir in gun_verisi.iterrows():
+            for (saat, dakika), satir in gun_verisi.iterrows():
                 dogrudan = float(satir["poa_direct"])
                 toplam = (dogrudan + float(satir["poa_sky_diffuse"])
                           + float(satir["poa_ground_diffuse"]))
                 if toplam <= 0:
                     continue
 
-                g_tarih = zaman.date()
-                g_delta = deklinasyon_hesapla(g_tarih)
                 g_omega = saat_acisi_hesapla(
-                    gunes_zamani_hesapla(g_tarih, zaman.hour, boylam, zaman.minute)
+                    gunes_zamani_hesapla(g_tarih, saat, boylam, dakika)
                 )
                 g_zenit = zenit_acisi_hesapla(enlem, g_delta, g_omega)
                 g_alfa = 90 - g_zenit
@@ -4667,13 +4674,13 @@ with kademe4:
     g3.metric("Gölgeli yıllık üretim", f"{golgeli_uretim:,.0f} kWh")
 
     st.caption(
-        "Işınım: PVGIS 5.3 saatlik verisi (2023, 35° eğim, 199° yön). "
-        "Güneş açıları 1. kademedeki kendi formüllerle hesaplanmıştır. "
-        "Engeller: 5 komşu bina ve K Blok'un kendi bölümleri (18 m, 21 m). "
-        "Gölgede kalan panelin doğrudan ışınımı kayıp sayılmış, yayılı ışınım "
-        "korunmuştur. Her ayın 21'i o ayı temsil eder."
+        f"Işınım: PVGIS 5.3 saatlik verisi (2023, {panel_egimi}° eğim, {panel_yonu}° yön), "
+        "her ayın saatlik ortalaması. Güneş açıları ve gölge her ayın 21'i için "
+        "1. kademedeki kendi formüllerle hesaplanmış, ayın gün sayısıyla çarpılmıştır. "
+        "Engeller: 5 komşu bina ve K Blok'un kendi bölümleri. "
+        "Gölgede kalan panelin doğrudan ışınımı kayıp sayılmış, yayılı ışınım korunmuştur."
     )
-        # 83. Adım - İtfaiye yolunun panel yerleşimine etkisi
+            # 83. Adım - İtfaiye yolunun panel yerleşimine etkisi
     st.subheader("29. İtfaiye Yolunun Panel Yerleşimine Etkisi")
 
     # Karşılaştırma: aynı yöntemle, itfaiye yolu olmadan (yalnızca 0,50 m kenar payı)

@@ -4841,13 +4841,14 @@ with kademe4:
 
         h1, h2, h3 = st.columns(3)
         h1.metric("H eski", f"{h_eski:,.0f} W/K")
-        h2.metric("H yenilenmiş", f"{h_yeni:,.0f} W/K", f"%{100 * (h_yeni - h_eski) / h_eski:.1f}")
+        h2.metric("H yenilenmiş", f"{h_yeni:,.0f} W/K",
+        f"{100 * (h_yeni - h_eski) / h_eski:.1f}%", delta_color="inverse")
         h3.metric("Bina hacmi", f"{bina_hacmi:,.0f} m³")
 
         q1, q2 = st.columns(2)
         q1.metric("Yıllık ısı ihtiyacı – eski", f"{q_eski:,.0f} kWh")
         q2.metric("Yıllık ısı ihtiyacı – yenilenmiş", f"{q_yeni:,.0f} kWh",
-                f"{q_yeni - q_eski:,.0f} kWh")
+                 f"{q_yeni - q_eski:,.0f} kWh", delta_color="inverse")
 
         st.caption(
             "H = Σ(U·A) + 0,33·n·V ve Q = H·DG·24 (ders notu). Eski kabuk: TS 825:2008 "
@@ -4896,7 +4897,7 @@ with kademe4:
                 # 88. Adım - nSEB 4: CO2 emisyonu ve geri ödeme
         st.subheader("4. CO₂ Emisyonu ve Geri Ödeme")
 
-        emisyon_faktoru = 0.474   # tCO2/MWh, ETKB 2022, dağıtım hattından bağlı tüketim noktası
+        emisyon_faktoru = 0.465   # tCO2/MWh, ETKB 2023 (yayım 26.12.2025), dağıtım hattından bağlı tüketim noktası
         elektrik_fiyati = (345.4688 + 247.9368) / 100   # TL/kWh, EPDK 4 Nisan 2026, AG kamu, vergiler hariç
         pv_birim_maliyet_usd = 779   # USD/kW, IRENA 2024 Avrupa ortalaması (şebeke ölçekli)
         usd_tl = 50.68               # TL/USD, Kasım 2026 sonu
@@ -4935,7 +4936,7 @@ with kademe4:
         g4.metric("PV ile önlenen CO₂", f"{pv_onlenen_co2:.1f} ton/yıl")
 
         st.caption(
-            "Emisyon faktörü 0,474 tCO₂/MWh (ETKB, 2022, dağıtım hattından bağlı tüketim "
+            "Emisyon faktörü 0,465 tCO₂/MWh (ETKB, 2023, dağıtım hattından bağlı tüketim "
             "noktası). Elektrik fiyatı 5,93 TL/kWh (EPDK 4 Nisan 2026, AG tek terim kamu ve "
             "özel hizmetler, enerji + dağıtım, vergiler hariç). PV maliyeti 779 USD/kW (IRENA 2024 "
             "Avrupa ortalaması, şebeke ölçekli); çatı sistemleri genelde daha pahalı olduğundan "
@@ -4982,5 +4983,53 @@ with kademe4:
             "elektrik olduğundan birincil enerji katsayısı oranı değiştirmez. EKB sınıfı "
             "resmî BEP-TR hesabı gerektirdiğinden belirlenmemiştir. Kullanım alanı, kat "
             "yüksekliği 3 m varsayımıyla çatı alanı × kat sayısıdır."
+        )
+        
+        # 6. Kabuk ve PV önerileri (3. ve 4. kademe bulgularına dayalı)
+        st.subheader("6. Kabuk ve PV Önerileri")
+
+        igk_verim = 0.70   # Ders notu: ısı geri kazanımında %70–90 (alt sınır alındı)
+        h_igk = h_yeni - h_hava * igk_verim
+        q_igk = h_igk * yillik_dg * 24 / 1000
+        havalandirma_payi = 100 * h_hava / h_yeni
+
+        oneri_satirlar = []
+        for adim, dayanak, q_isi in [
+            ("Mevcut durum (eski kabuk)", "TS 825:2008 2. bölge U değerleri (varsayım)", q_eski),
+            ("1. Kabuk yalıtımı ve pencere (TS 825:2024 İstanbul)",
+             "Duvar, döşeme ve pencere U değerleri yüksek", q_yeni),
+            ("2. + Isı geri kazanımlı havalandırma (%70)",
+             f"Yenilenmiş kabukta H'nin %{havalandirma_payi:.0f}'si havalandırmadan", q_igk),
+        ]:
+            elektrik = q_isi / isi_pompasi_spf
+            oneri_satirlar.append({
+                "Adım": adim,
+                "Dayanak": dayanak,
+                "Isı ihtiyacı (kWh/yıl)": round(q_isi),
+                "Isıtma ihtiyacı (kWh/m²·yıl)": round(q_isi / kullanim_alani, 1),
+                "Isı pompası elektriği (kWh/yıl)": round(elektrik),
+                "PV karşılama (%)": round(100 * pv_uretim / elektrik, 1),
+            })
+
+        st.dataframe(pd.DataFrame(oneri_satirlar), hide_index=True, use_container_width=True)
+
+        st.markdown(
+            f"- **Güneybatı cephesi:** Cam oranı en yüksek (%{100 * nseb_cam_oranlari['Güneybatı']:.0f}), "
+            "yıllık ışınımı en yüksek ve neredeyse hiç gölgelenmeyen cephe (3. kademe yıllık analiz). "
+            "Yaz aşırı ısınmasına karşı g ≤ 0,45 güneş kontrollü cam ve dış gölgelik önerilir "
+            "(TS 825:2024; ders notu: güneyde saçak, doğu ve batıda dış gölgelik).\n"
+            f"- **Çatı PV:** {int(son_tasarim_df['Panel Sayısı'].iloc[-1])} panel, {pv_kwp:.2f} kWp, "
+            f"yılda {pv_uretim:,.0f} kWh (gölgeli); geri ödeme ≈ {pv_geri_odeme:.1f} yıl, "
+            f"önlenen CO₂ ≈ {pv_onlenen_co2:.1f} ton/yıl (4. kademe ve bu sekmenin 4. bölümü).\n"
+            "- **Sıra:** Önce ihtiyacı azalt (yalıtım, ısı geri kazanımı), kalanı yenilenebilirle "
+            "karşıla (ders notu, nSEB mantığı)."
+        )
+
+        st.caption(
+            "Isı geri kazanım verimi ders notundaki %70–90 aralığının alt sınırıdır; fan elektriği "
+            "dahil edilmemiştir. Ders notunda TS 825:2024 eğitim binaları sınırı ısıtma + soğutma "
+            "için ≤ 50 kWh/m²·yıl verilmiştir; buradaki değerler yalnızca ısıtma, güneş ve iç "
+            "kazançlar düşülmeden (üst sınır) hesaplanmıştır. PV karşılamanın %100'ü aşması, yıllık "
+            "toplamda PV üretiminin ısıtma elektriğinden fazla olduğunu gösterir (anlık değil)."
         )
                         

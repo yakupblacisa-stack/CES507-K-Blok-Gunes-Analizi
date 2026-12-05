@@ -4193,10 +4193,9 @@ with kademe4:
 
     yon_secenekleri = {
         "Güney (180°)": 180,
-        "71° sıraları – GGB (199°)": 199,
-        "71° sıraları – DGD (109°)": 109,
-        "71° sıraları – BKB (289°)": 289,
-    }
+        "Güney-güneybatı (203°)": 203,
+        "Doğu-güneydoğu (113°)": 113,
+        "Batı-kuzeybatı (293°)": 293,    }
 
     egim_secenekleri = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45]
 

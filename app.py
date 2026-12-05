@@ -4007,9 +4007,9 @@ with golge_detay:
         )
     except Exception as hata:
         st.warning(f"Yıllık hesap için PVGIS verisi alınamadı: {hata}")
-            # 54. Adım - Çatı GES ve nSEB Analizi
+            # 54. Adım - Çatı GES  Analizi
 with kademe4:
-    st.markdown("### 🏢 K Blok - Çatı GES ve nSEB Analizi")
+    st.markdown("### 🏢 K Blok - Çatı GES  Analizi")
     st.subheader("1. Çatı Alanlarının Hesaplanması")
 
     # 54. Adım - KML çatı poligonlarının alanları
@@ -4047,14 +4047,15 @@ with kademe4:
 
     cati_cakisma_df = pd.DataFrame(cati_cakisma_sonuclari)
 
-    st.subheader("2. Çatı Poligonları Çakışma Kontrolü")
-
-    st.dataframe(
-        cati_cakisma_df,
-        hide_index=True,
-        use_container_width=True
-    )
-    # 57. Adım - Çatı geometrilerinin görselleştirilmesi
+    with st.expander("📋 Kontrol: Çatı bölümleri arasında çakışma (açmak için tıklayın)"):
+        st.dataframe(
+            cati_cakisma_df,
+            hide_index=True,
+            use_container_width=True
+        )
+        st.caption("Çakışan alan 0 ise çatı alanları toplanırken aynı alan iki kez sayılmaz.")  
+        
+     # 57. Adım - Çatı geometrilerinin görselleştirilmesi
 
     st.subheader("5. Çatı Geometrisi ve Panel Yerleşim Analizi")
 
@@ -4148,232 +4149,11 @@ with kademe4:
         fig_cati,
         use_container_width=True
     )
-    # 58. Adım - Çatı kenar güvenlik boşluğu analizi
-
-    st.subheader("6. Panel Yerleşimi - Çatı Kenar Boşlukları")
-
-    kenar_boslugu = st.slider(
-        "Çatı kenarlarından bırakılacak boşluk (m)",
-        min_value=0.0,
-        max_value=2.0,
-        value=0.5,
-        step=0.1,
-        key="ges_kenar_boslugu"
-    )
-
-    guvenli_cati_poligonlari = {}
-    guvenli_alan_sonuclari = []
-
-    for cati_adi, poligon in kblok_cati_poligonlari.items():
-
-        guvenli_poligon = poligon.buffer(-kenar_boslugu)
-
-        guvenli_cati_poligonlari[cati_adi] = guvenli_poligon
-
-        guvenli_alan_sonuclari.append({
-            "Çatı Bölümü": cati_adi,
-            "Brüt Alan (m²)": poligon.area,
-            "Kenar Boşluğu (m)": kenar_boslugu,
-            "Kenar Boşluğu Sonrası Alan (m²)": guvenli_poligon.area
-        })
-
-    guvenli_alan_df = pd.DataFrame(guvenli_alan_sonuclari)
-
-    st.dataframe(
-        guvenli_alan_df.round(2),
-        hide_index=True,
-        use_container_width=True
-    )
-
-    st.caption(
-        "Bu alanlar yalnızca çatı kenar boşluğu dikkate alınarak "
-        "hesaplanmıştır. Bakım yolları, itfaiye erişimi ve çatı "
-        "ekipmanlarının çevresindeki boşluklar henüz düşülmemiştir."
-    )
-
-    # 58. Adım - Bakım yolları için ön yerleşim senaryosu
-    erisim_bolumu = "Arka Çıkıntı 21m"
-    erisim_yuksekligi = 21.0
-    # 58. Adım - Bakım yollarının çatı planında gösterilmesi
-
-    st.subheader("8. Çatı Güvenlik Boşlukları ve Bakım Yolları")
-
-    fig_bakim = go.Figure()
-    gosterilen_etiketler = set()
-
-    def geometri_ciz(geometri, renk, ad, dolgu=True):
-        if geometri.is_empty:
-            return
-
-        if geometri.geom_type == "Polygon":
-            poligonlar = [geometri]
-        elif geometri.geom_type == "MultiPolygon":
-            poligonlar = list(geometri.geoms)
-        else:
-            return
-
-        for i, poligon in enumerate(poligonlar):
-            x, y = poligon.exterior.xy
-
-            fig_bakim.add_trace(go.Scatter(
-                x=list(x),
-                y=list(y),
-                mode="lines",
-                fill="toself" if dolgu else "none",
-                fillcolor=renk,
-                line=dict(
-                    color=renk,
-                    width=2
-                ),
-                name=ad,
-                legendgroup=ad,
-                showlegend=(ad not in gosterilen_etiketler and i == 0),
-                hovertemplate=ad + "<extra></extra>"
-            ))
-            gosterilen_etiketler.add(ad)
-
-    # 1. Brüt çatı sınırları
-    for ad, poligon in kblok_cati_poligonlari.items():
-        geometri_ciz(
-            poligon,
-            "rgba(150,150,150,0.30)",
-            "Brüt Çatı",
-            True
-        )
-
-    # 2. Kenar boşluğu sonrası güvenli alanlar
-    for ad, poligon in guvenli_cati_poligonlari.items():
-        geometri_ciz(
-            poligon,
-            "rgba(34,197,94,0.55)",
-            "Kenar Boşluğu Sonrası Alan",
-            True
-        )
-
-    # 4. Çatı dış sınırlarını belirginleştir
-    for ad, poligon in kblok_cati_poligonlari.items():
-        geometri_ciz(
-            poligon,
-            "rgba(30,41,59,1)",
-            "Çatı Dış Sınırı",
-            False
-        )
-
-    # Eksenleri eşit ölçekle göster
-    fig_bakim.update_layout(
-        title="K Blok - Çatı Bakım ve Güvenlik Planı",
-        template="plotly_white",
-        height=650,
-        xaxis_title="X (m)",
-        yaxis_title="Y (m)",
-        xaxis=dict(
-            scaleanchor="y",
-            scaleratio=1
-        ),
-        legend=dict(
-            orientation="h",
-            y=1.12
-        ),
-        margin=dict(l=40, r=30, t=100, b=40)
-    )
-        # Çatıya erişimin bulunduğu bölümü temsili olarak işaretle
-    erisim_merkezi = kblok_cati_poligonlari[erisim_bolumu].centroid
-
-    fig_bakim.add_trace(go.Scatter(
-        x=[erisim_merkezi.x],
-        y=[erisim_merkezi.y],
-        mode="markers+text",
-        marker=dict(size=14, color="#2563EB", symbol="circle"),
-        text=["Çatı Çıkış Bölgesi"],
-        textposition="top center",
-        name="Çatı Çıkış Bölgesi",
-        showlegend=True
-    ))
-
-    # Arka Çıkıntılar ile Ana Çatı arasındaki olası geçiş
-    from shapely.ops import nearest_points
-
-    arka_cati = kblok_cati_poligonlari["Arka Çıkıntı 21m"]
+        # Panel yerleştirilecek çatılar (sonraki bölümlerde kullanılır)
+    panel_catisi = kblok_cati_poligonlari["Arka Çıkıntı 18m"]
     ana_cati = kblok_cati_poligonlari["Ana Çatı"]
 
-    nokta1, nokta2 = nearest_points(arka_cati, ana_cati)
-
-    fig_bakim.add_trace(go.Scatter(
-        x=[nokta1.x, nokta2.x],
-        y=[nokta1.y, nokta2.y],
-        mode="lines+markers",
-        line=dict(color="#F97316", width=3, dash="dash"),
-        marker=dict(size=10, color="#F97316"),
-        name="Olası Geçiş - Doğrulanmadı"
-    ))
-
-    # 58. Adım - Çatılar arası yükseklik farkı kontrolü
-
-    ana_cati_yukseklik = 15.0
-    arka_cati_yukseklikleri = (18.0, 21.0)
-
-    st.write(
-        "Ana Çatı yüksekliği:",
-        f"{ana_cati_yukseklik:.1f} m"
-    )
-
-    for yukseklik in arka_cati_yukseklikleri:
-        fark = abs(yukseklik - ana_cati_yukseklik)
-
-        st.write(
-            f"Arka Çıkıntı ({yukseklik:.1f} m) ile "
-            f"Ana Çatı arasındaki yükseklik farkı: "
-            f"{fark:.1f} m"
-        )
-
-    st.plotly_chart(
-        fig_bakim,
-        use_container_width=True
-    )
-
-    st.caption(
-        "Yeşil alanlar 0,50 m kenar boşluğu sonrası kalan bölgeleri gösterir. "
-        "Bakım erişimi panel sıraları arasındaki 1,77 m boşlukla, itfaiye "
-        "erişimi 1,22 m çevre yoluyla sağlanır (27. ve 29. bölümler)."
-    )
-    # 59. Adım - GES panel yerleşim planı
-
-    st.subheader("9. Çatı GES Panel Yerleşim Planı")
-
-    fig_panel = go.Figure()
-    for cati_adi, poligon in kblok_cati_poligonlari.items():
-        x, y = poligon.exterior.xy
-
-        fig_panel.add_trace(go.Scatter(
-            x=list(x),
-            y=list(y),
-            mode="lines",
-            fill="toself",
-            name=cati_adi
-        ))
-
-    fig_panel.update_layout(
-        title="K Blok Çatı GES Panel Yerleşim Planı",
-        xaxis_title="X (m)",
-        yaxis_title="Y (m)",
-        yaxis_scaleanchor="x",
-        height=650,
-        margin=dict(l=40, r=40, t=60, b=40)
-    )
-
-    st.plotly_chart(
-        fig_panel,
-        use_container_width=True
-    )
-    # 60. Adım - GES panel yerleşimi için çatı alanı
-
-    st.subheader("10. GES Panel Yerleşim Alanı")
-
-    panel_catisi = kblok_cati_poligonlari["Arka Çıkıntı 18m"]
-
-    st.write(f"Çatı alanı: {panel_catisi.area:.2f} m²")
-        # 61. Adım - GES panel teknik özellikleri
-
+    # 61. Adım - GES panel teknik özellikleri
     st.subheader("11. GES Panel Teknik Özellikleri")
 
     panel_uzunluk = 1.72       # metre
@@ -4386,294 +4166,8 @@ with kademe4:
     st.write(f"Panel genişliği: {panel_genislik:.2f} m")
     st.write(f"Tek panel alanı: {panel_alan:.2f} m²")
     st.write(f"Panel gücü: {panel_guc} Wp")
-        # 62. Adım - Panel yerleşimi için çatı geometrisi
-
-    st.subheader("12. GES Panel Yerleşim Geometrisi")
-
-    minx, miny, maxx, maxy = panel_catisi.bounds
-
-    cati_genislik = maxx - minx
-    cati_uzunluk = maxy - miny
-
-    st.write(f"Çatının X yönündeki sınır genişliği: {cati_genislik:.2f} m")
-    st.write(f"Çatının Y yönündeki sınır uzunluğu: {cati_uzunluk:.2f} m")
-        # 68. Adım - Ana çatı GES alanı
-
-    st.subheader("16. Ana Çatı GES Alanı")
-
-    ana_cati = kblok_cati_poligonlari["Ana Çatı"]
-
-    st.write(f"Ana çatı alanı: {ana_cati.area:.2f} m²")
-
-    ana_minx, ana_miny, ana_maxx, ana_maxy = ana_cati.bounds
-
-    st.write(f"X yönündeki sınır genişliği: {ana_maxx - ana_minx:.2f} m")
-    st.write(f"Y yönündeki sınır uzunluğu: {ana_maxy - ana_miny:.2f} m")
-        # 69. Adım - Ana çatı GES panel yerleşimi
-
-    st.subheader("17. Ana Çatı GES Panel Yerleşimi")
-
-    ana_panel_poligonlari = []
-
-    ana_x = ana_minx
-
-    # Çatı kenarlarından 50 cm boşluk
-    ana_guvenli_alan = ana_cati.buffer(-0.50)
-
-    while ana_x + panel_genislik <= ana_maxx:
-        ana_y = ana_miny
-
-        while ana_y + panel_uzunluk <= ana_maxy:
-
-            ana_panel = box(
-                ana_x,
-                ana_y,
-                ana_x + panel_genislik,
-                ana_y + panel_uzunluk
-            )
-
-            if ana_guvenli_alan.covers(ana_panel):
-                ana_panel_poligonlari.append(ana_panel)
-
-            ana_y += panel_uzunluk + 0.02
-
-        ana_x += panel_genislik + 0.02
-
-    ana_panel_sayisi = len(ana_panel_poligonlari)
-    ana_toplam_guc_kwp = ana_panel_sayisi * panel_guc / 1000
-
-    st.write(f"Ana çatı panel sayısı: {ana_panel_sayisi}")
-    st.write(f"Ana çatı toplam kurulu güç: {ana_toplam_guc_kwp:.2f} kWp")
-        # 70. Adım - Ana çatı yatay panel yerleşimi
-
-    st.subheader("18. Ana Çatı Panel Yönü Karşılaştırması")
-
-    ana_yatay_paneller = []
-
-    yatay_genislik = panel_uzunluk
-    yatay_uzunluk = panel_genislik
-
-    x = ana_minx
-
-    while x + yatay_genislik <= ana_maxx:
-        y = ana_miny
-
-        while y + yatay_uzunluk <= ana_maxy:
-
-            panel = box(
-                x,
-                y,
-                x + yatay_genislik,
-                y + yatay_uzunluk
-            )
-
-            if ana_guvenli_alan.covers(panel):
-                ana_yatay_paneller.append(panel)
-
-            y += yatay_uzunluk + 0.02
-
-        x += yatay_genislik + 0.02
-
-    ana_yatay_sayi = len(ana_yatay_paneller)
-    ana_yatay_guc = ana_yatay_sayi * panel_guc / 1000
-
-    st.write(f"Dikey yerleşim: {ana_panel_sayisi} panel")
-    st.write(f"Yatay yerleşim: {ana_yatay_sayi} panel")
-    st.write(f"Yatay yerleşim kurulu güç: {ana_yatay_guc:.2f} kWp")
-        # 73. Adım - 75 derece döndürülmüş panel yerleşimi
-
-    st.subheader("21. Ana Çatı 71° Panel Yerleşimi")
-
     from shapely.affinity import rotate
-
-    ana_panel_75 = []
-
-    # Güvenli çatı alanını ters yönde döndür
-    donmus_cati = rotate(
-        ana_guvenli_alan,
-        -71,
-        origin=(0, 0),
-        use_radians=False
-    )
-
-    dminx, dminy, dmaxx, dmaxy = donmus_cati.bounds
-
-    x = dminx
-
-    while x + panel_genislik <= dmaxx:
-        y = dminy
-
-        while y + panel_uzunluk <= dmaxy:
-
-            panel = box(
-                x,
-                y,
-                x + panel_genislik,
-                y + panel_uzunluk
-            )
-
-            if donmus_cati.covers(panel):
-
-                panel_75 = rotate(
-                    panel,
-                    71,
-                    origin=(0, 0),
-                    use_radians=False
-                )
-
-                ana_panel_75.append(panel_75)
-
-            y += panel_uzunluk + 0.02
-
-        x += panel_genislik + 0.02
-
-    ana_75_sayi = len(ana_panel_75)
-    ana_75_guc = ana_75_sayi * panel_guc / 1000
-
-    st.write(f"71° yerleşim panel sayısı: {ana_75_sayi}")
-    st.write(f"Toplam kurulu güç: {ana_75_guc:.2f} kWp")
-        # 74. Adım - Ana çatı 75 derece panel yerleşim görseli
-
-    st.subheader("22. Ana Çatı 71° Panel Yerleşim Görseli")
-
-    fig_ana_75 = go.Figure()
-
-    # Ana çatı sınırı
-    cx, cy = ana_cati.exterior.xy
-
-    fig_ana_75.add_trace(go.Scatter(
-        x=list(cx),
-        y=list(cy),
-        mode="lines",
-        fill="toself",
-        fillcolor="rgba(180,180,180,0.3)",
-        line=dict(color="black", width=2),
-        name="15 m Ana Çatı"
-    ))
-
-    # 75 derece döndürülmüş paneller
-    for i, panel in enumerate(ana_panel_75):
-        px, py = panel.exterior.xy
-
-        fig_ana_75.add_trace(go.Scatter(
-            x=list(px),
-            y=list(py),
-            mode="lines",
-            fill="toself",
-            fillcolor="rgba(30,100,220,0.8)",
-            line=dict(color="white", width=0.5),
-            name="Güneş Paneli",
-            showlegend=(i == 0)
-        ))
-
-    fig_ana_75.update_layout(
-        title=f"15 m Ana Çatı – {ana_75_sayi} Panel / {ana_75_guc:.2f} kWp",
-        xaxis_title="X (m)",
-        yaxis_title="Y (m)",
-        yaxis_scaleanchor="x",
-        height=700
-    )
-
-    st.plotly_chart(fig_ana_75, use_container_width=True)
-        # 75. Adım - 18 m arka çıkıntı 75 derece panel yerleşimi
-
-    st.subheader("23. Arka Çıkıntı 18 m – 71° Panel Yerleşimi")
-
-    arka_18_panel_75 = []
-
-    arka_18_guvenli_alan = panel_catisi.buffer(-0.50)
-
-    arka_18_donmus_cati = rotate(
-        arka_18_guvenli_alan,
-        -71,
-        origin=(0, 0),
-        use_radians=False
-    )
-
-    a_minx, a_miny, a_maxx, a_maxy = arka_18_donmus_cati.bounds
-
-    x = a_minx
-
-    while x + panel_genislik <= a_maxx:
-        y = a_miny
-
-        while y + panel_uzunluk <= a_maxy:
-
-            panel = box(
-                x,
-                y,
-                x + panel_genislik,
-                y + panel_uzunluk
-            )
-
-            if arka_18_donmus_cati.covers(panel):
-
-                donmus_panel = rotate(
-                    panel,
-                    71,
-                    origin=(0, 0),
-                    use_radians=False
-                )
-
-                arka_18_panel_75.append(donmus_panel)
-
-            y += panel_uzunluk + 0.02
-
-        x += panel_genislik + 0.02
-
-    arka_18_sayi = len(arka_18_panel_75)
-    arka_18_guc = arka_18_sayi * panel_guc / 1000
-
-    st.write(f"18 m çatı panel sayısı: {arka_18_sayi}")
-    st.write(f"Toplam kurulu güç: {arka_18_guc:.2f} kWp")
-        # 76. Adım - 18 m çatı 71° panel yerleşim görseli
-
-    st.subheader("24. Arka Çıkıntı 18 m – 71° Panel Yerleşim Görseli")
-
-    fig_arka_18_75 = go.Figure()
-
-    # 18 m çatının sınırlarını çiz
-    cati_x, cati_y = panel_catisi.exterior.xy
-
-    fig_arka_18_75.add_trace(go.Scatter(
-        x=list(cati_x),
-        y=list(cati_y),
-        mode="lines",
-        fill="toself",
-        fillcolor="rgba(180,180,180,0.3)",
-        line=dict(color="black", width=2),
-        name="18 m Çatı"
-    ))
-
-    # 71° ile yerleştirilen 18 paneli çiz
-    for i, panel in enumerate(arka_18_panel_75):
-        px, py = panel.exterior.xy
-
-        fig_arka_18_75.add_trace(go.Scatter(
-            x=list(px),
-            y=list(py),
-            mode="lines",
-            fill="toself",
-            fillcolor="rgba(30,100,220,0.8)",
-            line=dict(color="white", width=0.5),
-            name="Güneş Paneli",
-            showlegend=(i == 0)
-        ))
-
-    fig_arka_18_75.update_layout(
-        title=f"18 m Çatı – {arka_18_sayi} Panel / {arka_18_guc:.2f} kWp",
-        xaxis_title="X (m)",
-        yaxis_title="Y (m)",
-        yaxis_scaleanchor="x",
-        height=650,
-        margin=dict(l=40, r=40, t=60, b=40)
-    )
-
-    st.plotly_chart(
-        fig_arka_18_75,
-        use_container_width=True
-    )
-        # 77. Adım - Panel yönü (azimut) ve eğim analizi - PVGIS 5.3
+     # 77. Adım - Panel yönü (azimut) ve eğim analizi - PVGIS 5.3
 
     st.subheader("25. Panel Yönü ve Eğim Analizi (PVGIS)")
 
@@ -4950,7 +4444,10 @@ with kademe4:
         f"{panel_egimi}° eğim, %14 kayıp). Sıra boşluğu 21 Aralık 10:00-14:00 "
         "güneş saati gölgesiz olacak şekilde hesaplanmıştır. Çatı çevresinde "
         "1,22 m itfaiye yolu bırakılmıştır (IFC 2021, Bölüm 1205.3.1). "
-        "Gölge etkisi 28. bölümde hesaplanmıştır."
+        "Gölge etkisi 28. bölümde hesaplanmıştır. "
+        "Varsayım: Ön Kademe 1'deki lamelli metal gölgeliğin geometrisi bilinmediğinden "
+        "gölge etkisi ihmal edilmiştir; bu bölümün gerçek üretimi hesaplanandan düşük olabilir. "
+        "Ön Kademe 2'deki klima üniteleri köşede küçük bir alan kaplamaktadır."
     )
 
     # Son tasarım görseli
@@ -5167,37 +4664,6 @@ with kademe4:
     st.caption(
         "Her iki senaryo da aynı yöntemle (71° yerleşim, 35° eğim, 1,77 m sıra "
         "boşluğu, ızgara kaydırma) hesaplanmıştır. Üretim değerleri gölgesizdir."
-    )
-        # 84. Adım - Ön kademelerin teorik panel kapasitesi
-    st.subheader("30. Ön Kademeler – Teorik Panel Kapasitesi")
-
-    on_kademe_tablo = []
-    for bolum_adi, gerekce in [
-        ("Ön Alçak Kademe 1", "Tasarıma dahil: lamelli gölgeliğin etkisi ihmal edildi (varsayım)"),
-        ("Ön Alçak Kademe 2", "Tasarıma dahil: klima üniteleri köşede, az yer kaplıyor"),
-    ]:
-        poligon = kblok_cati_poligonlari[bolum_adi]
-        paneller = egimli_panel_yerlestir(poligon.buffer(-itfaiye_payi))
-        kwp = len(paneller) * panel_guc / 1000
-        on_kademe_tablo.append({
-            "Çatı Bölümü": bolum_adi,
-            "Alan (m²)": round(poligon.area, 2),
-            "Teorik Panel Sayısı": len(paneller),
-            "Kurulu Güç (kWp)": round(kwp, 2),
-            "Teorik Üretim (kWh)": round(kwp * ozgul_uretim),
-            "Durum": gerekce,
-        })
-
-    st.dataframe(pd.DataFrame(on_kademe_tablo), hide_index=True, use_container_width=True)
-
-    st.caption(
-        "Kapasite son tasarımla aynı yöntemle (71° yerleşim, 35° eğim, "
-        "1,77 m sıra boşluğu, 1,22 m itfaiye yolu) hesaplanmıştır ve her iki "
-        "bölüm de son tasarıma (27. bölüm) dahil edilmiştir. Varsayım: Ön Kademe "
-        "1'deki lamelli metal gölgeliğin geometrisi bilinmediğinden gölge etkisi "
-        "ihmal edilmiştir; lamel gölgesi seri bağlı hücrelerde üretimi orantısız "
-        "düşürebileceğinden bu bölümün gerçek üretimi hesaplanandan düşük olabilir. "
-        "Ön Kademe 2'deki klima üniteleri köşede küçük bir alan kaplamaktadır."
     )
     with kademe5:
         st.markdown("### ⚡ K Blok - nSEB Analizi")

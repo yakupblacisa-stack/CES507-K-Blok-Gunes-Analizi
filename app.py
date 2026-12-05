@@ -2423,8 +2423,7 @@ with kademe3:
 # 3. Kademe - Detaylı gölge ve enerji kaybı analizi
 with golge_detay:
     st.header("K Blok - Detaylı Gölge ve Enerji Kaybı Analizi")
-    st.info("Komşu binalar ve K Blok'un kendi gölgesi birlikte hesaplanır. Gölgenin doğrudan, yayılı ve yansıyan ışınıma etkisi ayrı ayrı bulunur. Sonuçlar seçilen mevsimin örnek günü (2023) içindir.")
-
+    st.info("Komşu binalar ve K Blok'un kendi gölgesi birlikte hesaplanır. Gölgenin doğrudan, yayılı ve yansıyan ışınıma etkisi ayrı ayrı bulunur. Mevsim sonuçları seçilen örnek gün (2023) içindir; en alttaki tablo yıllık sonucu (12 temsili gün) gösterir.")
     # K Blok - Kendi gölgesini oluşturan bölümler
     kendi_golge_engelleri = {
         "Ana Çatı": {
@@ -2498,26 +2497,6 @@ with golge_detay:
 
         return False
     
-    # Detaylı gölge analizi - Cephe alanı kontrolü
-    cephe_alan_kontrol = []
-
-    for yuzey in on_cephe_yuzeyleri:
-        kenar_no = yuzey["kenar_no"]
-        cephe = kblok_cephe_kenarlari[kenar_no - 1]["cephe_yonu"]
-
-        cephe_alan_kontrol.append({
-            "Cephe": cephe,
-            "Kenar No": kenar_no,
-            "Yüzey Alanı (m²)": round(yuzey["alan"], 2)
-        })
-
-    st.subheader("Gölge Analizine Dahil Edilen Cepheler")
-    st.dataframe(
-        pd.DataFrame(cephe_alan_kontrol),
-        hide_index=True,
-        use_container_width=True
-    )
-
     # 48. Adım - Mevsim seçimi
     st.markdown("### ☀️ Mevsimsel Cephe Enerji Analizi")
         # Mevsim butonları - geniş ve eşit aralıklı
@@ -2654,14 +2633,12 @@ with golge_detay:
                 )
             })
 
-    st.subheader(f"{secilen_mevsim} - Birleşik Gölge Analizi")
-
-    st.dataframe(
-        pd.DataFrame(toplam_golge_sonuclari),
-        hide_index=True,
-        use_container_width=True
-    )
-
+    with st.expander(f"📋 Ham veri: {secilen_mevsim} ({secilen_enerji_tarihi}) - Birleşik gölge analizi (açmak için tıklayın)"):
+        st.dataframe(
+            pd.DataFrame(toplam_golge_sonuclari),
+            hide_index=True,
+            use_container_width=True
+        )
     # 21 Haziran 2023 - Dört cephe saatlik gölge grafiği
     st.subheader(f"{secilen_mevsim} ({secilen_enerji_tarihi}) - Saatlik Gölge Oranları")
 
@@ -3274,7 +3251,6 @@ with golge_detay:
         )
 
     # 39. Adım - Toplam gölgeli ve gölgesiz enerji
-    #st.subheader("21 Haziran 2023 - Toplam Güneş Enerjisi Karşılaştırması")
 
     gerekli_tablolar = [
         "gunluk_dogrudan",
@@ -3769,26 +3745,6 @@ with golge_detay:
             "Cam g değeri 0,60 varsayılmıştır. "
             f"Sonuçlar {secilen_mevsim} ({secilen_enerji_tarihi}) için yaklaşık günlük değerlerdir."
         )
-
-        # 47. Adım - Toplam q_g tablosu ve karşılaştırma grafiği
-
-        toplam_qg = pd.DataFrame([{
-            "Toplam Pencere Alanı (m²)": pencere_tablo["Pencere Alanı (m²)"].sum(),
-            "Gölgesiz q_g (kWh)": pencere_tablo["Gölgesiz q_g (kWh)"].sum(),
-            "Gölgeli q_g (kWh)": pencere_tablo["Gölgeli q_g (kWh)"].sum(),
-            "Isı Kazancı Azalması (kWh)": pencere_tablo[
-                "Isı Kazancı Azalması (kWh)"
-            ].sum()
-        }])
-
-        st.markdown(f"#### 📊 {secilen_mevsim} ({secilen_enerji_tarihi}) - Toplam Pencere Güneş Isı Kazancı")
-
-        st.dataframe(
-            toplam_qg.round(2),
-            use_container_width=True,
-            hide_index=True
-        )
-
         st.markdown(
             f"#### ☀️ {secilen_mevsim} ({secilen_enerji_tarihi}) - Cephelere Göre Gölgeli ve Gölgesiz Güneş Isı Kazancı"
         )

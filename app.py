@@ -2423,23 +2423,7 @@ with kademe3:
 # 3. Kademe - Detaylı gölge ve enerji kaybı analizi
 with golge_detay:
     st.header("K Blok - Detaylı Gölge ve Enerji Kaybı Analizi")
-    st.info("Saatlik gölge alanları, gölge oranları ve enerji kayıpları burada hesaplanacak.")
-
-    st.subheader("KML Geometri Kontrolü")
-
-    geometri_kontrol = pd.DataFrame([
-        {
-            "KML Poligon Adı": ad,
-            "Alan (m²)": round(poligon.area, 2)
-        }
-        for ad, poligon in bina_poligonlari.items()
-    ])
-
-    st.dataframe(
-        geometri_kontrol,
-        hide_index=True,
-        use_container_width=True
-    )
+    st.info("Komşu binalar ve K Blok'un kendi gölgesi birlikte hesaplanır. Gölgenin doğrudan, yayılı ve yansıyan ışınıma etkisi ayrı ayrı bulunur. Sonuçlar seçilen mevsimin örnek günü (2023) içindir.")
 
     # K Blok - Kendi gölgesini oluşturan bölümler
     kendi_golge_engelleri = {
@@ -2603,95 +2587,6 @@ with golge_detay:
         f"Seçilen analiz tarihi: {secilen_enerji_tarihi}"
     )
 
-    # 21 Haziran 2023 - K Blok kendi gölge analizi
-    kendi_golge_sonuclari = []
-
-    for veri in sonuclar:
-        if str(veri["Tarih"]) != secilen_enerji_tarihi:
-            continue
-
-        yukseklik = veri["Güneş Yüksekliği (α)"]
-        azimut = veri["Güneş Azimut Açısı (γs)"]
-
-        if yukseklik <= 0 or azimut is None:
-            continue
-
-        for yuzey in on_cephe_yuzeyleri:
-            noktalar = yuzey["kontrol_noktalari"]
-
-            golgeli = sum(
-                nokta_golgede_mi(
-                    x, y, z, yukseklik, azimut,
-                    kendi_golge_engelleri
-                )
-                for x, y, z in noktalar
-            )
-
-            kendi_golge_sonuclari.append({
-                "Saat": veri["Saat (Türkiye)"],
-                "Kenar No": yuzey["kenar_no"],
-                "Gölge Oranı (%)": round(
-                    100 * golgeli / len(noktalar), 2
-                ),
-                "Tahmini Gölgeli Alan (m²)": round(
-                    yuzey["alan"] * golgeli / len(noktalar), 2
-                )
-            })
-
-    st.subheader(f"{secilen_mevsim} - K Blok Kendi Gölgesi")
-
-    if kendi_golge_sonuclari:
-        st.dataframe(
-            pd.DataFrame(kendi_golge_sonuclari),
-            hide_index=True,
-            use_container_width=True
-        )
-    else:
-        st.warning(f"{secilen_mevsim} ({secilen_enerji_tarihi}) verisi bulunamadı.")
-
-    # 21 Haziran 2023 - Komşu bina gölgeleri
-    komsu_golge_sonuclari = []
-
-    for veri in sonuclar:
-        if str(veri["Tarih"]) != secilen_enerji_tarihi:
-            continue
-
-        yukseklik = veri["Güneş Yüksekliği (α)"]
-        azimut = veri["Güneş Azimut Açısı (γs)"]
-
-        if yukseklik <= 0 or azimut is None:
-            continue
-
-        for yuzey in on_cephe_yuzeyleri:
-            noktalar = yuzey["kontrol_noktalari"]
-
-            golgeli = sum(
-                nokta_golgede_mi(
-                    x, y, z, yukseklik, azimut,
-                    komsu_geometrileri
-                )
-                for x, y, z in noktalar
-            )
-
-            oran = golgeli / len(noktalar)
-
-            komsu_golge_sonuclari.append({
-                "Saat": veri["Saat (Türkiye)"],
-                "Kenar No": yuzey["kenar_no"],
-                "Gölge Oranı (%)": round(oran * 100, 2),
-                "Tahmini Gölgeli Alan (m²)": round(
-                    yuzey["alan"] * oran, 2
-                )
-            })
-
-    st.subheader(f"{secilen_mevsim} - Komşu Bina Gölgeleri")
-    st.dataframe(
-        pd.DataFrame(komsu_golge_sonuclari),
-        hide_index=True,
-        use_container_width=True
-    )
-
-    # 21 Haziran 2023 - Birleşik gölge analizi
     toplam_golge_sonuclari = []
 
     for veri in sonuclar:
@@ -2748,6 +2643,14 @@ with golge_detay:
                 ),
                 "Toplam Gölge Oranı (%)": round(
                     100 * toplam / nokta_sayisi, 2
+                ),
+                "Güneşe Dönük mü?": (
+                    "Evet"
+                    if math.cos(math.radians(yukseklik)) * math.cos(math.radians(
+                        azimut + 180
+                        - kblok_cephe_kenarlari[yuzey["kenar_no"] - 1]["dis_azimut"]
+                    )) > 0
+                    else "Hayır (öz-gölge)"
                 )
             })
 
@@ -2792,14 +2695,35 @@ with golge_detay:
             * grafik_df["Toplam Gölge (m²)"]
             / grafik_df["Cephe Alanı (m²)"]
         )
+        # Grafikte sadece cephenin güneşe dönük olduğu saatler gösterilir
+        gunes_saatlik = {
+            v["Saat (Türkiye)"]: (v["Güneş Yüksekliği (α)"], v["Güneş Azimut Açısı (γs)"])
+            for v in sonuclar
+            if str(v["Tarih"]) == secilen_enerji_tarihi
+            and v["Güneş Yüksekliği (α)"] > 0
+        }
 
+        grafik_gosterim = grafik_df.copy()
+        grafik_gosterim["Gölge Oranı (%)"] = [
+            oran
+            if math.cos(math.radians(gunes_saatlik[saat][0]))
+            * math.cos(math.radians(gunes_saatlik[saat][1] + 180 - cephe_yonleri[cephe])) > 0
+            else None
+            for saat, cephe, oran in zip(
+                grafik_gosterim["Saat"],
+                grafik_gosterim["Cephe"],
+                grafik_gosterim["Gölge Oranı (%)"]
+            )
+        ]
+
+        st.caption("Cephenin güneşe dönük olmadığı saatler (öz-gölge) grafikte gösterilmez.")
         fig_golge = go.Figure()
 
         for cephe in [
             "Kuzeydoğu", "Güneydoğu",
             "Güneybatı", "Kuzeybatı"
         ]:
-            veri = grafik_df[grafik_df["Cephe"] == cephe]
+            veri = grafik_gosterim[grafik_gosterim["Cephe"] == cephe]
 
             fig_golge.add_trace(go.Scatter(
                 x=veri["Saat"],
@@ -2824,7 +2748,7 @@ with golge_detay:
         )
 
     # 12 kenar için yaklaşık gökyüzü görüş faktörü (SVF)
-    st.subheader("12 Kenar - Gökyüzü Görüş Faktörü (SVF)")
+    st.subheader("Cephe Yüzeyleri - Gökyüzü Görüş Faktörü (SVF)")
 
     svf_engelleri = {
         **kendi_golge_engelleri,
@@ -3076,11 +3000,12 @@ with golge_detay:
     zemin_golge_df = pd.DataFrame(zemin_golge_sonuclari)
 
     if not zemin_golge_df.empty:
-        st.dataframe(
-            zemin_golge_df,
-            hide_index=True,
-            use_container_width=True
-        )
+        with st.expander("📋 Ham veri: Zemin gölge analizi (açmak için tıklayın)"):
+            st.dataframe(
+                zemin_golge_df.fillna("—"),
+                hide_index=True,
+                use_container_width=True
+            )
     else:
         st.warning("Zemin gölge verisi oluşturulamadı.")
 
@@ -3466,211 +3391,6 @@ with golge_detay:
         st.warning(
             "Toplam enerji hesabı için gerekli ışınım tabloları eksik."
         )
-
-    # 40. Adım - İnce sütunlu enerji grafiği ve kayıp oranları
-    if (
-        "toplam_enerji" in locals()
-        and isinstance(toplam_enerji, pd.DataFrame)
-        and not toplam_enerji.empty
-    ):
-       # st.subheader(
-       #     "21 Haziran 2023 - Gölgeli ve Gölgesiz Enerji Grafiği"
-       # )
-
-        df_grafik = toplam_enerji.copy().reset_index(drop=True)
-
-        cepheler = df_grafik["Cephe"].astype(str).tolist()
-        golgesiz = df_grafik["Gölgesiz Toplam (kWh/m²)"]
-        golgeli = df_grafik["Gölgeli Toplam (kWh/m²)"]
-        kayip = df_grafik["Kayıp (%)"]
-
-        fig_enerji = go.Figure()
-
-        # Mavi sütunlar - Gölgesiz enerji
-        fig_enerji.add_trace(go.Bar(
-            x=cepheler,
-            y=golgesiz,
-            name="Gölgesiz",
-            marker=dict(color="#60A5FA"),
-            width=0.22,
-            offsetgroup="1",
-            text=[f"{v:.2f}" for v in golgesiz],
-            textposition="outside",
-            textfont=dict(size=12, color="#111827"),
-            cliponaxis=False,
-            hovertemplate=(
-                "%{x}<br>Gölgesiz: %{y:.3f} kWh/m²"
-                "<extra></extra>"
-            )
-        ))
-
-        # Sarı sütunlar - Gölgeli enerji
-        fig_enerji.add_trace(go.Bar(
-            x=cepheler,
-            y=golgeli,
-            name="Gölgeli",
-            marker=dict(color="#FACC15"),
-            width=0.22,
-            offsetgroup="2",
-            text=[f"{v:.2f}" for v in golgeli],
-            textposition="outside",
-            textfont=dict(size=12, color="#111827"),
-            cliponaxis=False,
-            hovertemplate=(
-                "%{x}<br>Gölgeli: %{y:.3f} kWh/m²"
-                "<extra></extra>"
-            )
-        ))
-
-        # Turuncu çerçeveli kayıp yüzdesi etiketleri
-        for i, cephe in enumerate(cepheler):
-            en_yuksek = max(
-                float(golgesiz.iloc[i]),
-                float(golgeli.iloc[i])
-            )
-
-            fig_enerji.add_annotation(
-                x=cephe,
-                y=en_yuksek + 0.48,
-                text=f"<b>Kayıp: %{float(kayip.iloc[i]):.1f}</b>",
-                showarrow=False,
-                font=dict(
-                    size=13,
-                    color="#C2410C"
-                ),
-                bgcolor="#FFF7ED",
-                bordercolor="#F97316",
-                borderwidth=1.5,
-                borderpad=7,
-                xanchor="center",
-                yanchor="bottom"
-            )
-
-        # Grafik tasarımı
-        fig_enerji.update_layout(
-            barmode="group",
-            bargap=0.48,
-            bargroupgap=0.08,
-            height=590,
-            plot_bgcolor="white",
-            paper_bgcolor="white",
-            font=dict(
-                family="Arial",
-                size=13,
-                color="#111827"
-            ),
-            xaxis_title="Cepheler",
-            yaxis_title="Günlük Enerji (kWh/m²)",
-            legend=dict(
-                orientation="h",
-                yanchor="bottom",
-                y=1.02,
-                xanchor="center",
-                x=0.5,
-                font=dict(size=14)
-            ),
-            margin=dict(
-                l=75,
-                r=35,
-                t=90,
-                b=80
-            ),
-            showlegend=True
-        )
-
-        fig_enerji.update_xaxes(
-            type="category",
-            categoryorder="array",
-            categoryarray=cepheler,
-            showline=True,
-            linewidth=1.5,
-            linecolor="#374151",
-            showgrid=False,
-            tickfont=dict(size=13)
-        )
-
-        fig_enerji.update_yaxes(
-            range=[0, max(golgesiz.max(), golgeli.max()) + 1.15],
-            showline=True,
-            linewidth=1.5,
-            linecolor="#374151",
-            showgrid=True,
-            gridcolor="#E5E7EB",
-            gridwidth=1,
-            zeroline=False,
-            tickfont=dict(size=12)
-        )
-
-         #st.plotly_chart(
-          #   fig_enerji,
-          #   use_container_width=True
-       #  )
-            # 41. Adım - Cephe Bazında Enerji Kaybı (%) Grafiği
-    if (
-        "toplam_enerji" in locals()
-        and isinstance(toplam_enerji, pd.DataFrame)
-        and not toplam_enerji.empty
-    ):
-        # st.subheader("21 Haziran 2023 - Cephe Bazında Enerji Kaybı (%)")
-        #st.caption("21 Haziran 2023 günlük enerji kaybı oranları · Mevcut model sonuçları")
-
-        df_kayip = toplam_enerji.copy().reset_index(drop=True)
-
-        fig_kayip = go.Figure()
-
-        fig_kayip.add_trace(go.Bar(
-            x=df_kayip["Cephe"].astype(str),
-            y=df_kayip["Kayıp (%)"],
-            name="Enerji Kaybı",
-            marker=dict(color="#60A5FA"),
-            width=0.22,
-            text=[f"%{v:.2f}" for v in df_kayip["Kayıp (%)"]],
-            textposition="outside",
-            textfont=dict(size=12, color="#111827"),
-            cliponaxis=False,
-            hovertemplate="%{x}<br>Enerji Kaybı: %{y:.2f}%<extra></extra>"
-        ))
-
-        fig_kayip.update_layout(
-            height=520,
-            plot_bgcolor="white",
-            paper_bgcolor="white",
-            font=dict(
-                family="Arial",
-                size=13,
-                color="#111827"
-            ),
-            xaxis_title="Cepheler",
-            yaxis_title="Enerji Kaybı (%)",
-            showlegend=False,
-            margin=dict(l=70, r=30, t=50, b=80)
-        )
-
-        fig_kayip.update_xaxes(
-            type="category",
-            categoryorder="array",
-            categoryarray=df_kayip["Cephe"].astype(str).tolist(),
-            showline=True,
-            linewidth=1.5,
-            linecolor="#374151",
-            showgrid=False,
-            tickfont=dict(size=13)
-        )
-
-        fig_kayip.update_yaxes(
-            range=[0, max(df_kayip["Kayıp (%)"].max() + 5, 10)],
-            showline=True,
-            linewidth=1.5,
-            linecolor="#374151",
-            showgrid=True,
-            gridcolor="#E5E7EB",
-            gridwidth=1,
-            zeroline=False,
-            tickfont=dict(size=12)
-        )
-
-       # st.plotly_chart(fig_kayip, use_container_width=True)
-
     # 42. Adım - Cephe alanlarına göre toplam günlük enerji (kWh)
     if (
         "toplam_enerji" in locals()

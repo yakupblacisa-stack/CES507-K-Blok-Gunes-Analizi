@@ -4007,8 +4007,9 @@ with golge_detay:
         )
     except Exception as hata:
         st.warning(f"Yıllık hesap için PVGIS verisi alınamadı: {hata}")
-          # 4. Kademe - Çatı GES Analiziwith kademe4:
-    st.markdown("### 🏢 K Blok - Çatı GES  Analizi")
+          # 4. Kademe - Çatı GES Analizi
+with kademe4:
+    st.markdown("### 🏢 K Blok - Çatı GES Analizi")
     st.subheader("1. Çatı Alanlarının Hesaplanması")
 
     # 54. Adım - KML çatı poligonlarının alanları

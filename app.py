@@ -4156,16 +4156,23 @@ with kademe4:
     # 61. Adım - GES panel teknik özellikleri
     st.subheader("11. GES Panel Teknik Özellikleri")
 
-    panel_uzunluk = 1.72       # metre
-    panel_genislik = 1.13      # metre
+    # Canadian Solar CS6R-430T (TOPCon, 108 yarım hücre) veri sayfası
+    panel_uzunluk = 1.722      # metre
+    panel_genislik = 1.134     # metre
     panel_guc = 430            # Wp
 
     panel_alan = panel_uzunluk * panel_genislik
 
-    st.write(f"Panel uzunluğu: {panel_uzunluk:.2f} m")
-    st.write(f"Panel genişliği: {panel_genislik:.2f} m")
+    st.write(f"Panel uzunluğu: {panel_uzunluk:.3f} m")
+    st.write(f"Panel genişliği: {panel_genislik:.3f} m")
     st.write(f"Tek panel alanı: {panel_alan:.2f} m²")
     st.write(f"Panel gücü: {panel_guc} Wp")
+    st.write(f"Panel verimi: %{100 * panel_guc / (panel_alan * 1000):.1f}")
+    st.caption(
+        "Panel: Canadian Solar CS6R-430T, N-tipi TOPCon, 108 yarım hücre, "
+        "1722 × 1134 × 30 mm (veri sayfası V1.71C25, Eylül 2023). Aynı ölçü ve güçte "
+        "başka üreticilerin panelleri de bulunmaktadır (ör. Suntech STP430S-C54/Nshm)."
+    )
     from shapely.affinity import rotate
      # 77. Adım - Panel yönü (azimut) ve eğim analizi - PVGIS 5.3
 
@@ -4262,7 +4269,7 @@ with kademe4:
     from shapely.prepared import prep
 
     tarama_egim = 35      # 25. bölüm: PVGIS optimum eğim
-    tarama_pay = 1.22     # 29. bölüm: itfaiye yolu
+    tarama_pay = 1.20     # Bina Yangın Yönetmeliği Md. 68: çatı kenarına en az 120 cm
 
     @st.cache_data(show_spinner=False)
     def yerlesim_acisi_tarama(cati_wktleri, lat, p_gen, p_uzn, egim, pay):
@@ -4358,7 +4365,7 @@ with kademe4:
         annotation_text=f"En yüksek üretim: {en_iyi_aci}°"
     )
     fig_aci_tarama.update_layout(
-        title="Yerleşim Açısına Göre Panel Sayısı ve Yıllık Üretim (35° eğim, 1,22 m pay, 4 çatı)",
+        title=f"Yerleşim Açısına Göre Panel Sayısı ve Yıllık Üretim ({tarama_egim}° eğim, {tarama_pay:.2f} m pay, 4 çatı)",
         xaxis_title="Izgara dönüş açısı (°)",
         yaxis=dict(title="Panel sayısı"),
         yaxis2=dict(title="Yıllık üretim (kWh)", overlaying="y", side="right"),
@@ -4381,7 +4388,7 @@ with kademe4:
     st.caption(
         "Her açıda panel yönü sıralara diktir (yön = 270° − açı); sıra boşluğu bu yöne "
         "göre 21 Aralık 10:00-14:00 güneş saatinde gölgesiz olacak şekilde yeniden "
-        "hesaplanır. Panel sayısı son tasarımın yöntemiyle (35° eğim, 1,22 m pay, ızgara "
+        "hesaplanır. Panel sayısı son tasarımın yöntemiyle (35° eğim, 1,20 m pay, ızgara "
         "kaydırma, 4 çatı) bulunur. Yıllık üretim = panel sayısı × 0,43 kWp × PVGIS 5.3 "
         "özgül üretimi. 0° ve 179° civarında daha çok panel sığar, ancak paneller doğu-batıya "
         "baktığı için üretim düşüktür. Tablo yıllık üretimi en yüksek 10 açıyı gösterir."
@@ -4448,9 +4455,9 @@ with kademe4:
             rotate(p, yerlesim_acisi, origin=(0, 0), use_radians=False)
             for p in en_iyi
         ]
-        # İtfaiye çevre yolu: IFC 2021 Bölüm 1205.3.1
-    # Bina eksenleri 76 m'den kısa olduğu için 4 ft = 1,22 m
-    itfaiye_payi = 1.22
+    # Çatı kenarı boşluğu: Bina Yangın Yönetmeliği (RG 27.11.2026, sayı 33443) Madde 68
+    # Yüksek, endüstriyel veya depolama yapısı olmadığı için en az 120 cm
+    itfaiye_payi = tarama_pay
     ana_itfaiye_alani = ana_cati.buffer(-itfaiye_payi)
     arka_itfaiye_alani = panel_catisi.buffer(-itfaiye_payi)
 
@@ -4496,7 +4503,7 @@ with kademe4:
         f"Özgül üretim {ozgul_uretim:.1f} kWh/kWp (PVGIS 5.3, {panel_yonu}° yön, "
         f"{panel_egimi}° eğim, %14 kayıp). Sıra boşluğu 21 Aralık 10:00-14:00 "
         "güneş saati gölgesiz olacak şekilde hesaplanmıştır. Çatı çevresinde "
-        "1,22 m itfaiye yolu bırakılmıştır (IFC 2021, Bölüm 1205.3.1). "
+        "1,20 m kenar boşluğu bırakılmıştır (Bina Yangın Yönetmeliği, Madde 68). "
         "Gölge etkisi 28. bölümde hesaplanmıştır. "
         "Varsayım: Ön Kademe 1'deki lamelli metal gölgeliğin geometrisi bilinmediğinden "
         "gölge etkisi ihmal edilmiştir; bu bölümün gerçek üretimi hesaplanandan düşük olabilir. "
@@ -4540,7 +4547,7 @@ with kademe4:
         fig_son.add_trace(go.Scatter(
             x=list(gx), y=list(gy), mode="lines",
             line=dict(color="#16A34A", width=1.5, dash="dash"),
-            name="1,22 m itfaiye yolu sınırı",
+            name="1,20 m çatı kenarı boşluğu (Md. 68)",
             showlegend=(guvenli is ana_itfaiye_alani)
         ))
 

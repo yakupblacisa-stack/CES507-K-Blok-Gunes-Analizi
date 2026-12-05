@@ -3596,22 +3596,6 @@ with golge_detay:
             fig_alan,
             use_container_width=True
         )
-
-        # Enerji kayıplarının ayrı tablosu
-        st.subheader(
-            f"{secilen_mevsim} ({secilen_enerji_tarihi}) - Cephe Bazında Toplam Enerji Kayıpları"
-        )
-
-        st.dataframe(
-            df_alan[[
-                "Cephe",
-                "Toplam Cephe Alanı (m²)",
-                "Enerji Kaybı (kWh)",
-                "Kayıp (%)"
-            ]].round(3),
-            use_container_width=True,
-            hide_index=True
-        )
          # 43. Adım - Gerçek cephe alanlarına göre enerji kaybı grafiği
         if (
                 "cephe_toplam_enerji" in locals()

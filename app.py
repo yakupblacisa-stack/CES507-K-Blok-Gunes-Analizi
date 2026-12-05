@@ -3935,6 +3935,122 @@ with golge_detay:
 
         else:
             st.info("Henüz kaydedilmiş pencere ısı kazancı sonucu yok.")
+                # Yıllık etki - 12 temsili gün (her ayın 21'i, ayın ortalama ışınımı)
+    st.markdown("### 📅 Yıllık Cephe Güneş Enerjisi ve Gölge Kaybı (12 Temsili Gün)")
+
+    @st.cache_data(show_spinner=False)
+    def yillik_cephe_enerjisi(lat, lon):
+        veri, _ = get_pvgis_hourly(
+            latitude=lat, longitude=lon, start=2023, end=2023,
+            components=True, surface_tilt=0
+        )
+        veri.index = veri.index.tz_convert("Europe/Istanbul")
+        veri = veri[veri.index.year == 2023].copy()
+
+        # Yatay ışınım bileşenleri (2. kademe ile aynı)
+        veri["GHI"] = veri["poa_direct"] + veri["poa_sky_diffuse"]
+        veri["DHI"] = veri["poa_sky_diffuse"]
+        veri["DNI"] = [
+            d / math.sin(math.radians(e)) if e > 3 else 0.0
+            for d, e in zip(veri["poa_direct"], veri["solar_elevation"])
+        ]
+
+        # Her ay için saatlik ortalama ışınım (ortalama gün)
+        veri["Ay"] = veri.index.month
+        veri["Saat"] = veri.index.hour
+        veri["Dakika"] = veri.index.minute
+        ortalama_gun = veri.groupby(["Ay", "Saat", "Dakika"])[
+            ["GHI", "DHI", "DNI"]
+        ].mean().reset_index()
+
+        gun_sayilari = {1: 31, 2: 28, 3: 31, 4: 30, 5: 31, 6: 30,
+                        7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31}
+        tum_engeller = {**kendi_golge_engelleri, **komsu_geometrileri}
+        sonuc = {cephe: [0.0, 0.0] for cephe in cephe_yonleri}
+
+        for satir in ortalama_gun.itertuples():
+            # Güneş açıları ayın 21'i için (1. kademe formülleri)
+            tarih = pd.Timestamp(2023, satir.Ay, 21).date()
+            delta = deklinasyon_hesapla(tarih)
+            omega = saat_acisi_hesapla(
+                gunes_zamani_hesapla(tarih, satir.Saat, lon, satir.Dakika)
+            )
+            zenit = zenit_acisi_hesapla(lat, delta, omega)
+            yukseklik = 90 - zenit
+            azimut = gunes_azimutu_hesapla(lat, delta, omega, zenit)
+            gun = gun_sayilari[satir.Ay]
+
+            for yuzey in on_cephe_yuzeyleri:
+                cephe = kblok_cephe_kenarlari[yuzey["kenar_no"] - 1]["cephe_yonu"]
+
+                if yukseklik > 0 and azimut is not None:
+                    cos_gelis = math.cos(math.radians(yukseklik)) * math.cos(
+                        math.radians(azimut + 180 - cephe_yonleri[cephe])
+                    )
+                else:
+                    cos_gelis = 0.0
+
+                dogrudan = satir.DNI * max(0, cos_gelis)
+                yayili = satir.DHI / 2
+                yansiyan = satir.GHI * 0.20 / 2
+
+                golge_orani = 0.0
+                if dogrudan > 0:
+                    noktalar = yuzey["kontrol_noktalari"]
+                    golge_orani = sum(
+                        nokta_golgede_mi(x, y, z, yukseklik, azimut, tum_engeller)
+                        for x, y, z in noktalar
+                    ) / len(noktalar)
+
+                alan = yuzey["alan"]
+                sonuc[cephe][0] += (dogrudan + yayili + yansiyan) * alan * gun
+                sonuc[cephe][1] += (
+                    dogrudan * (1 - golge_orani) + yayili + yansiyan
+                ) * alan * gun
+
+        return sonuc
+
+    try:
+        with st.spinner("Yıllık gölge etkisi hesaplanıyor (12 temsili gün)..."):
+            yillik_sonuc = yillik_cephe_enerjisi(enlem, boylam)
+
+        yillik_cam_oranlari = {"Kuzeydoğu": 0.20, "Güneydoğu": 0.25,
+                               "Güneybatı": 0.60, "Kuzeybatı": 0.20}
+
+        yillik_alanlar = {}
+        for yuzey in on_cephe_yuzeyleri:
+            cephe = kblok_cephe_kenarlari[yuzey["kenar_no"] - 1]["cephe_yonu"]
+            yillik_alanlar[cephe] = yillik_alanlar.get(cephe, 0.0) + yuzey["alan"]
+
+        yillik_satirlar = []
+        for cephe, alan in yillik_alanlar.items():
+            golgesiz, golgeli = yillik_sonuc[cephe]
+            golgesiz_kwh = golgesiz / alan / 1000
+            golgeli_kwh = golgeli / alan / 1000
+            pencere = alan * yillik_cam_oranlari[cephe]
+            yillik_satirlar.append({
+                "Cephe": cephe,
+                "Gölgesiz (kWh/m²·yıl)": golgesiz_kwh,
+                "Gölgeli (kWh/m²·yıl)": golgeli_kwh,
+                "Kayıp (%)": 100 * (golgesiz_kwh - golgeli_kwh) / golgesiz_kwh,
+                "Gölgesiz q_g (kWh/yıl)": golgesiz_kwh * pencere * 0.60,
+                "Gölgeli q_g (kWh/yıl)": golgeli_kwh * pencere * 0.60
+            })
+
+        st.dataframe(
+            pd.DataFrame(yillik_satirlar).round(2),
+            hide_index=True,
+            use_container_width=True
+        )
+        st.caption(
+            "Dönem: 1 Ocak – 31 Aralık 2023 (1 yıl). Temsili günler: 21.01, 21.02, … 21.12.2023. "
+            "Işınım: PVGIS 5.3, her ayın saatlik ortalaması. "
+            "Güneş açıları ve gölge her ayın 21'i için hesaplanmış, ayın gün sayısıyla çarpılmıştır. "
+            "Engeller: 5 komşu bina ve K Blok'un kendi bölümleri. "
+            "Gölge yalnızca doğrudan ışınımı azaltır. q_g = g · Ap · I (g = 0,60)."
+        )
+    except Exception as hata:
+        st.warning(f"Yıllık hesap için PVGIS verisi alınamadı: {hata}")
             # 54. Adım - Çatı GES ve nSEB Analizi
 with kademe4:
     st.markdown("### 🏢 K Blok - Çatı GES ve nSEB Analizi")

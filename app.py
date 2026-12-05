@@ -4007,8 +4007,7 @@ with golge_detay:
         )
     except Exception as hata:
         st.warning(f"Yıllık hesap için PVGIS verisi alınamadı: {hata}")
-            # 54. Adım - Çatı GES  Analizi
-with kademe4:
+          # 4. Kademe - Çatı GES Analiziwith kademe4:
     st.markdown("### 🏢 K Blok - Çatı GES  Analizi")
     st.subheader("1. Çatı Alanlarının Hesaplanması")
 
@@ -4057,7 +4056,7 @@ with kademe4:
         
      # 57. Adım - Çatı geometrilerinin görselleştirilmesi
 
-    st.subheader("5. Çatı Geometrisi ve Panel Yerleşim Analizi")
+    st.subheader("2. Çatı Geometrisi")
 
     fig_cati = go.Figure()
 
@@ -4154,7 +4153,7 @@ with kademe4:
     ana_cati = kblok_cati_poligonlari["Ana Çatı"]
 
     # 61. Adım - GES panel teknik özellikleri
-    st.subheader("11. GES Panel Teknik Özellikleri")
+    st.subheader("3. GES Panel Teknik Özellikleri")
 
     # Canadian Solar CS6R-430T (TOPCon, 108 yarım hücre) veri sayfası
     panel_uzunluk = 1.722      # metre
@@ -4176,7 +4175,7 @@ with kademe4:
     from shapely.affinity import rotate
      # 77. Adım - Panel yönü (azimut) ve eğim analizi - PVGIS 5.3
 
-    st.subheader("25. Panel Yönü ve Eğim Analizi (PVGIS)")
+    st.subheader("4. Panel Yönü ve Eğim Analizi (PVGIS)")
 
     import requests
 
@@ -4263,12 +4262,12 @@ with kademe4:
     )
          # 78. Adım - Panel yerleşim açısı taraması (son tasarım koşullarıyla)
 
-    st.subheader("26. Panel Yerleşim Açısı Taraması (0°–179°, 1° Adım)")
+    st.subheader("5. Panel Yerleşim Açısı Taraması (0°–179°, 1° Adım)")
 
     from shapely import wkt
     from shapely.prepared import prep
 
-    tarama_egim = 35      # 25. bölüm: PVGIS optimum eğim
+    tarama_egim = 35      #  4. bölüm: PVGIS optimum eğim
     tarama_pay = 1.20     # Bina Yangın Yönetmeliği Md. 68: çatı kenarına en az 120 cm
 
     @st.cache_data(show_spinner=False)
@@ -4281,7 +4280,7 @@ with kademe4:
         for aci in range(0, 180):
             yon = 270 - aci   # sıralara dik, güneye yakın yön (kuzey = 0°)
 
-            # Sıra boşluğu: 21 Aralık 10:00-14:00 güneş saati gölgesiz (27. bölüm ile aynı)
+            # Sıra boşluğu: 21 Aralık 10:00-14:00 güneş saati gölgesiz (6. bölüm ile aynı)
             bosluk = 0.0
             for saat in [10, 11, 12, 13, 14]:
                 omega = saat_acisi_hesapla(saat)
@@ -4291,7 +4290,7 @@ with kademe4:
                 bosluk = max(bosluk, golge * math.cos(math.radians(gunes_az - yon)))
             adim = derinlik + bosluk
 
-            # Panel yerleşimi: 27. bölümdeki ızgara kaydırma yöntemi
+            # Panel yerleşimi: 6. bölümdeki ızgara kaydırma yöntemi
             toplam = 0
             for alan in alanlar:
                 donmus = rotate(alan, -aci, origin=(0, 0), use_radians=False)
@@ -4393,13 +4392,13 @@ with kademe4:
         "özgül üretimi. 0° ve 179° civarında daha çok panel sığar, ancak paneller doğu-batıya "
         "baktığı için üretim düşüktür. Tablo yıllık üretimi en yüksek 10 açıyı gösterir."
     )
-      # 79. Adım - Son tasarım: 26. bölümde en yüksek üretimi veren açı
+      # 79. Adım - Son tasarım: 5. bölümde en yüksek üretimi veren açı
 
-    st.subheader(f"27. Son Tasarım: {en_iyi_aci}° Yerleşim, {270 - en_iyi_aci}° Yön, 35° Eğim")
+    st.subheader(f"6. Son Tasarım: {en_iyi_aci}° Yerleşim, {270 - en_iyi_aci}° Yön, 35° Eğim")
 
-    yerlesim_acisi = en_iyi_aci          # 26. bölüm taraması
+    yerlesim_acisi = en_iyi_aci          # 5. bölüm taraması
     panel_yonu = 270 - yerlesim_acisi    # sıralara dik, güneye yakın yön (kuzey = 0°)
-    panel_egimi = 35                     # 25. bölüm PVGIS optimum eğimi
+    panel_egimi = 35                     # 4. bölüm PVGIS optimum eğimi
 
     # Eğik panelin zemindeki derinliği ve arka kenarının yüksekliği
     panel_derinlik = panel_genislik * math.cos(math.radians(panel_egimi))
@@ -4431,7 +4430,7 @@ with kademe4:
     st.write(f"Gerekli sıra arası boşluk: {sira_boslugu:.2f} m")
     st.write(f"Sıra adımı (derinlik + boşluk): {sira_adimi:.2f} m")
 
-    # 71° ızgara, 35° eğimli panellerle yerleşim
+    # Seçilen açıyla ızgara, 35° eğimli panellerle yerleşim
     def egimli_panel_yerlestir(guvenli_alan, adim_sayisi=10):
         # Izgara başlangıcı kaydırılarak en çok panel sığan yerleşim seçilir
         donmus = rotate(guvenli_alan, -yerlesim_acisi, origin=(0, 0), use_radians=False)
@@ -4470,7 +4469,7 @@ with kademe4:
     kblok_cati_poligonlari["Ön Alçak Kademe 1"].buffer(-itfaiye_payi)
     )
 
-    # Yıllık üretim: PVGIS (199° yön, 35° eğim, %14 kayıp)
+    # PVGIS (seçilen yön, 35° eğim, %14 kayıp)
     ozgul_uretim = pvgis_yillik_uretim(enlem, boylam, panel_yonu, panel_egimi)
 
     son_tasarim = []
@@ -4504,7 +4503,7 @@ with kademe4:
         f"{panel_egimi}° eğim, %14 kayıp). Sıra boşluğu 21 Aralık 10:00-14:00 "
         "güneş saati gölgesiz olacak şekilde hesaplanmıştır. Çatı çevresinde "
         "1,20 m kenar boşluğu bırakılmıştır (Bina Yangın Yönetmeliği, Madde 68). "
-        "Gölge etkisi 28. bölümde hesaplanmıştır. "
+        "Gölge etkisi 7. bölümde hesaplanmıştır. "
         "Varsayım: Ön Kademe 1'deki lamelli metal gölgeliğin geometrisi bilinmediğinden "
         "gölge etkisi ihmal edilmiştir; bu bölümün gerçek üretimi hesaplanandan düşük olabilir. "
         "Ön Kademe 2'deki klima üniteleri köşede küçük bir alan kaplamaktadır."
@@ -4588,7 +4587,7 @@ with kademe4:
 
     st.plotly_chart(fig_son, use_container_width=True)
         # 82. Adım - Komşu bina ve K Blok'un kendi gölgesinin PV üretimine etkisi
-    st.subheader("28. Gölgenin PV Üretimine Etkisi (12 Temsili Gün)")
+    st.subheader("7. Gölgenin PV Üretimine Etkisi (12 Temsili Gün)")
 
     @st.cache_data(show_spinner=False)
     def pvgis_saatlik_poa(lat, lon, egim, azimut, yil):
@@ -4688,7 +4687,7 @@ with kademe4:
         "Gölgede kalan panelin doğrudan ışınımı kayıp sayılmış, yayılı ışınım korunmuştur."
     )
             # 83. Adım - İtfaiye yolunun panel yerleşimine etkisi
-    st.subheader("29. İtfaiye Yolunun Panel Yerleşimine Etkisi")
+    st.subheader("8. İtfaiye Yolunun Panel Yerleşimine Etkisi")
 
     # Karşılaştırma: aynı yöntemle, itfaiye yolu olmadan (yalnızca 0,50 m kenar payı)
     ana_itfaiyesiz = egimli_panel_yerlestir(ana_cati.buffer(-0.50))
@@ -4862,7 +4861,9 @@ with kademe4:
         # Isı pompası: AB Komisyonu 2013/114/EU, hava-su, ortalama iklim, muhafazakâr varsayılan SPF
         isi_pompasi_spf = 2.6
 
-        pv_uretim = float(golgeli_uretim)   # 28. bölüm: 71 panel, gölgeli yıllık üretim
+        pv_uretim = float(golgeli_uretim)   
+        
+        # 4. kademe 7. bölüm: gölgeli yıllık üretim
 
         karsilama_tablo = []
         for durum, q_isi in [("Eski kabuk", q_eski), ("Yenilenmiş kabuk", q_yeni)]:
@@ -4887,7 +4888,7 @@ with kademe4:
         st.caption(
             "Isıtma hava-su ısı pompasıyla yapıldığı varsayılmıştır; SPF = 2,6 "
             "(AB Komisyonu Kararı 2013/114/EU, ortalama iklim, muhafazakâr varsayılan "
-            "değer). PV üretimi 28. bölümdeki gölgeli yıllık değerdir. Karşılama yıllık "
+            "değer). PV üretimi 4. kademe 7. bölümdeki gölgeli yıllık değerdir. Karşılama yıllık "
             "toplam üzerinden hesaplanmıştır; PV en çok yazın, ısıtma en çok kışın "
             "gerektiği için anlık değil yıllık denge söz konusudur."
         )

@@ -4255,91 +4255,145 @@ with kademe4:
         "Bu tablo panel başına üretimi gösterir. Sıra arası gölge ve "
         "çatıya sığan panel sayısı bir sonraki adımda hesaba katılacak."
     )
-        # 78. Adım - Panel yerleşim açısı taraması (0-179°, 1° adım)
+         # 78. Adım - Panel yerleşim açısı taraması (son tasarım koşullarıyla)
 
     st.subheader("26. Panel Yerleşim Açısı Taraması (0°–179°, 1° Adım)")
 
     from shapely import wkt
+    from shapely.prepared import prep
+
+    tarama_egim = 35      # 25. bölüm: PVGIS optimum eğim
+    tarama_pay = 1.22     # 29. bölüm: itfaiye yolu
 
     @st.cache_data(show_spinner=False)
-    def yerlesim_acisi_tarama(cati_wkt, p_gen, p_uzn, aralik=0.02, kenar=0.50):
-        # Her açı için: güvenli alanı -açı döndür, düz ızgara kur,
-        # tamamen içeride kalan panelleri say (71° bölümündeki yöntemin aynısı)
-        cati = wkt.loads(cati_wkt)
-        guvenli = cati.buffer(-kenar)
+    def yerlesim_acisi_tarama(cati_wktleri, lat, p_gen, p_uzn, egim, pay):
+        # Her açı için: panel yönü, kış sıra boşluğu ve 4 çatıya sığan eğimli panel
+        derinlik = p_gen * math.cos(math.radians(egim))
+        arka_yukseklik = p_gen * math.sin(math.radians(egim))
+        alanlar = [wkt.loads(w).buffer(-pay) for w in cati_wktleri]
         sonuc = []
         for aci in range(0, 180):
-            donmus = rotate(guvenli, -aci, origin=(0, 0), use_radians=False)
-            x0, y0, x1, y1 = donmus.bounds
-            adet = 0
-            x = x0
-            while x + p_gen <= x1:
-                y = y0
-                while y + p_uzn <= y1:
-                    if donmus.covers(box(x, y, x + p_gen, y + p_uzn)):
-                        adet += 1
-                    y += p_uzn + aralik
-                x += p_gen + aralik
-            sonuc.append(adet)
+            yon = 270 - aci   # sıralara dik, güneye yakın yön (kuzey = 0°)
+
+            # Sıra boşluğu: 21 Aralık 10:00-14:00 güneş saati gölgesiz (27. bölüm ile aynı)
+            bosluk = 0.0
+            for saat in [10, 11, 12, 13, 14]:
+                omega = saat_acisi_hesapla(saat)
+                zenit = zenit_acisi_hesapla(lat, -23.45, omega)
+                gunes_az = gunes_azimutu_hesapla(lat, -23.45, omega, zenit) + 180
+                golge = arka_yukseklik / math.tan(math.radians(90 - zenit))
+                bosluk = max(bosluk, golge * math.cos(math.radians(gunes_az - yon)))
+            adim = derinlik + bosluk
+
+            # Panel yerleşimi: 27. bölümdeki ızgara kaydırma yöntemi
+            toplam = 0
+            for alan in alanlar:
+                donmus = rotate(alan, -aci, origin=(0, 0), use_radians=False)
+                hazir = prep(donmus)
+                x0, y0, x1, y1 = donmus.bounds
+                en_iyi = 0
+                for i in range(10):
+                    for j in range(10):
+                        adet = 0
+                        x = x0 + i * adim / 10
+                        while x + derinlik <= x1:
+                            y = y0 + j * (p_uzn + 0.02) / 10
+                            while y + p_uzn <= y1:
+                                if hazir.covers(box(x, y, x + derinlik, y + p_uzn)):
+                                    adet += 1
+                                y += p_uzn + 0.02
+                            x += adim
+                        en_iyi = max(en_iyi, adet)
+                toplam += en_iyi
+            sonuc.append((aci, yon, round(bosluk, 2), toplam))
         return sonuc
 
-    with st.spinner("Yerleşim açıları taranıyor (180 açı)..."):
-        ana_tarama = yerlesim_acisi_tarama(
-            kblok_cati_poligonlari["Ana Çatı"].wkt, panel_genislik, panel_uzunluk
+    tarama_catilari = [
+        kblok_cati_poligonlari["Ana Çatı"],
+        kblok_cati_poligonlari["Arka Çıkıntı 18m"],
+        kblok_cati_poligonlari["Ön Alçak Kademe 2"],
+        kblok_cati_poligonlari["Ön Alçak Kademe 1"],
+    ]
+
+    with st.spinner("Yerleşim açıları taranıyor (180 açı, 4 çatı)..."):
+        tarama = yerlesim_acisi_tarama(
+            tuple(p.wkt for p in tarama_catilari), enlem,
+            panel_genislik, panel_uzunluk, tarama_egim, tarama_pay
         )
-        arka_tarama = yerlesim_acisi_tarama(
-            kblok_cati_poligonlari["Arka Çıkıntı 18m"].wkt, panel_genislik, panel_uzunluk
-        )
 
-    aci_tarama_df = pd.DataFrame({
-        "Açı (°)": list(range(0, 180)),
-        "Ana Çatı": ana_tarama,
-        "Arka Çıkıntı 18m": arka_tarama,
-    })
-    aci_tarama_df["Toplam"] = aci_tarama_df["Ana Çatı"] + aci_tarama_df["Arka Çıkıntı 18m"]
+    aci_tarama_df = pd.DataFrame(
+        tarama, columns=["Açı (°)", "Panel Yönü (°)", "Sıra Boşluğu (m)", "Panel Sayısı"]
+    )
 
-    en_iyi_aci_satir = aci_tarama_df.loc[aci_tarama_df["Toplam"].idxmax()]
+    # Yıllık üretim: her açı için PVGIS (panel sayısı × o yöndeki özgül üretim)
+    with st.spinner("Her açının yıllık üretimi PVGIS'ten alınıyor (ilk açılışta birkaç dakika)..."):
+        aci_tarama_df["Yıllık Üretim (kWh)"] = [
+            round(adet * panel_guc / 1000
+                  * pvgis_yillik_uretim(enlem, boylam, int(yon), tarama_egim))
+            for yon, adet in zip(aci_tarama_df["Panel Yönü (°)"], aci_tarama_df["Panel Sayısı"])
+        ]
 
+    en_iyi_satir = aci_tarama_df.loc[aci_tarama_df["Yıllık Üretim (kWh)"].idxmax()]
+    en_iyi_aci = int(en_iyi_satir["Açı (°)"])
+
+    # Tek grafik: panel sayısı (sol eksen) ve yıllık üretim (sağ eksen)
     fig_aci_tarama = go.Figure()
-    for sutun in ["Ana Çatı", "Toplam"]:
-        fig_aci_tarama.add_trace(go.Scatter(
-            x=aci_tarama_df["Açı (°)"],
-            y=aci_tarama_df[sutun],
-            mode="lines",
-            name=sutun
-        ))
+    fig_aci_tarama.add_trace(go.Scatter(
+        x=aci_tarama_df["Açı (°)"],
+        y=aci_tarama_df["Panel Sayısı"],
+        mode="lines",
+        name="Panel sayısı (sol eksen)",
+        line=dict(color="#3B82F6")
+    ))
+    fig_aci_tarama.add_trace(go.Scatter(
+        x=aci_tarama_df["Açı (°)"],
+        y=aci_tarama_df["Yıllık Üretim (kWh)"],
+        mode="lines",
+        name="Yıllık üretim (sağ eksen)",
+        line=dict(color="#F59E0B", width=3),
+        yaxis="y2"
+    ))
     fig_aci_tarama.add_vline(
-        x=int(en_iyi_aci_satir["Açı (°)"]),
+        x=en_iyi_aci,
         line_dash="dash",
-        annotation_text=f"En iyi: {int(en_iyi_aci_satir['Açı (°)'])}°"
+        annotation_text=f"En yüksek üretim: {en_iyi_aci}°"
     )
     fig_aci_tarama.update_layout(
-        title="Yerleşim Açısına Göre Panel Sayısı (ana çatı + 18 m)",
+        title="Yerleşim Açısına Göre Panel Sayısı ve Yıllık Üretim (35° eğim, 1,22 m pay, 4 çatı)",
         xaxis_title="Izgara dönüş açısı (°)",
-        yaxis_title="Panel sayısı",
-        height=500
+        yaxis=dict(title="Panel sayısı"),
+        yaxis2=dict(title="Yıllık üretim (kWh)", overlaying="y", side="right"),
+        legend=dict(orientation="h", y=-0.2),
+        height=520
     )
     st.plotly_chart(fig_aci_tarama, use_container_width=True)
 
     st.write(
-        f"En çok panel: {int(en_iyi_aci_satir['Açı (°)'])}° → "
-        f"{int(en_iyi_aci_satir['Toplam'])} panel "
-        f"(ana çatı {int(en_iyi_aci_satir['Ana Çatı'])}, "
-        f"18 m {int(en_iyi_aci_satir['Arka Çıkıntı 18m'])})"
+        f"En yüksek yıllık üretim: {en_iyi_aci}° yerleşim, "
+        f"{int(en_iyi_satir['Panel Yönü (°)'])}° yön → "
+        f"{int(en_iyi_satir['Panel Sayısı'])} panel, "
+        f"{en_iyi_satir['Yıllık Üretim (kWh)']:,.0f} kWh"
     )
 
-    st.dataframe(
-        aci_tarama_df[aci_tarama_df["Açı (°)"].isin([0, 15, 30, 45, 60, 71, 75, 90])],
-        hide_index=True,
-        use_container_width=True
+    en_iyi_10 = aci_tarama_df.sort_values("Yıllık Üretim (kWh)", ascending=False).head(10)
+    en_iyi_10.insert(0, "Sıra", range(1, len(en_iyi_10) + 1))
+    st.dataframe(en_iyi_10, hide_index=True, use_container_width=True)
+
+    st.caption(
+        "Her açıda panel yönü sıralara diktir (yön = 270° − açı); sıra boşluğu bu yöne "
+        "göre 21 Aralık 10:00-14:00 güneş saatinde gölgesiz olacak şekilde yeniden "
+        "hesaplanır. Panel sayısı son tasarımın yöntemiyle (35° eğim, 1,22 m pay, ızgara "
+        "kaydırma, 4 çatı) bulunur. Yıllık üretim = panel sayısı × 0,43 kWp × PVGIS 5.3 "
+        "özgül üretimi. 0° ve 179° civarında daha çok panel sığar, ancak paneller doğu-batıya "
+        "baktığı için üretim düşüktür. Tablo yıllık üretimi en yüksek 10 açıyı gösterir."
     )
-        # 79. Adım - Son tasarım: 71° yerleşim, 199° yön, 35° eğim
+      # 79. Adım - Son tasarım: 26. bölümde en yüksek üretimi veren açı
 
-    st.subheader("27. Son Tasarım: 71° Yerleşim, 199° Yön, 35° Eğim")
+    st.subheader(f"27. Son Tasarım: {en_iyi_aci}° Yerleşim, {270 - en_iyi_aci}° Yön, 35° Eğim")
 
-    yerlesim_acisi = 71     # 26. bölüm taraması
-    panel_yonu = 199        # 71° sıralarının güneye yakın yönü (kuzey = 0°)
-    panel_egimi = 35        # 25. bölüm PVGIS optimum eğimi
+    yerlesim_acisi = en_iyi_aci          # 26. bölüm taraması
+    panel_yonu = 270 - yerlesim_acisi    # sıralara dik, güneye yakın yön (kuzey = 0°)
+    panel_egimi = 35                     # 25. bölüm PVGIS optimum eğimi
 
     # Eğik panelin zemindeki derinliği ve arka kenarının yüksekliği
     panel_derinlik = panel_genislik * math.cos(math.radians(panel_egimi))
@@ -4662,9 +4716,9 @@ with kademe4:
         f"(kurulu gücün %{fark_yuzde:.0f}'i)."
     )
     st.caption(
-        "Her iki senaryo da aynı yöntemle (71° yerleşim, 35° eğim, 1,77 m sıra "
-        "boşluğu, ızgara kaydırma) hesaplanmıştır. Üretim değerleri gölgesizdir."
-    )
+        f"Her iki senaryo da aynı yöntemle ({yerlesim_acisi}° yerleşim, {panel_egimi}° eğim, "
+        f"{sira_boslugu:.2f} m sıra boşluğu, ızgara kaydırma) hesaplanmıştır. "
+        "Üretim değerleri gölgesizdir."    )
     with kademe5:
         st.markdown("### ⚡ K Blok - nSEB Analizi")
 

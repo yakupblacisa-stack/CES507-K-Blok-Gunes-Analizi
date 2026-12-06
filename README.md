@@ -1,180 +1,100 @@
 # ☀️ CES507 – K Blok Güneş Enerjisi Analizi
 
-## 📌 Proje Hakkında
+İstanbul Medeniyet Üniversitesi **CES507 Rüzgâr, Güneş ve Jeotermal Enerji Sistemleri** dersi kapsamında hazırlanan bireysel araştırma projesi.
 
-Bu proje, İstanbul Medeniyet Üniversitesi CES507 Rüzgâr, Güneş ve Jeotermal Enerji Sistemleri dersi kapsamında geliştirilmiştir.
+**Araştırma sorusu:** Kuzey Kampüs K Blok güneşten ne kadar enerji alıyor, gölgeler bunu nasıl değiştiriyor ve bina neredeyse sıfır enerjili bina (nSEB) hedefine nasıl yaklaştırılabilir?
 
-Çalışmanın amacı, İstanbul Medeniyet Üniversitesi Kuzey Kampüs K Blok binasının güneş geometrisini analiz etmek, bina cephelerine güneş ışınlarının geliş açılarını hesaplamak ve elde edilen sonuçları bilimsel hesaplama araçlarıyla karşılaştırmaktır.
+📄 **Final raporu:** [CES507_K_Blok_Gunes_Analizi_Final_Raporu.pdf](CES507_K_Blok_Gunes_Analizi_Final_Raporu.pdf)
 
-Proje, kullanıcı tarafından seçilen tarih aralığında saatlik hesaplamalar gerçekleştirebilen interaktif bir güneş enerjisi analiz paneli olarak geliştirilmektedir.
+---
 
-## ✅ 1. Aşama – Güneş Geometrisi ve Cephe Analizi
-
-Bu aşama kapsamında aşağıdaki çalışmalar tamamlanmıştır:
-
-- Seçilen tarih aralığı için saatlik güneş konumu hesaplamaları
-- Güneş deklinasyon açısı (δ) hesaplaması
-- Güneş saat açısı (ω) hesaplaması
-- Güneş zenit açısı (θz) hesaplaması
-- Güneş yükseklik açısı (α) hesaplaması
-- Güneş azimut açısı (γs) hesaplaması
-- Güneş konumu sonuçlarının pvlib ile karşılaştırılması
-- K Blok binasının dört ana cephe yönünün belirlenmesi
-- Dört cepheye güneş ışınlarının geliş açılarının hesaplanması
-- Cephe geliş açılarının pvlib sonuçlarıyla karşılaştırılması
-- İki hesaplama yöntemi arasındaki açısal farkların belirlenmesi
-- İnteraktif güneş açısı grafikleri ve saatlik sonuç tablolarının oluşturulması
-- Cephe analizi sonuçlarının Excel formatında dışa aktarılması
-
-## 📍 K Blok Konum Bilgileri
-
-**Bina:** İstanbul Medeniyet Üniversitesi Kuzey Kampüs K Blok
-
-- **Enlem:** 40.995997° Kuzey
-- **Boylam:** 29.065936° Doğu
-
-Binanın coğrafi koordinatları, güneşin saatlik konumunun hesaplanmasında esas alınmıştır.
-
-## 📐 K Blok Bina Ölçüleri
-
-K Blok binasının yaklaşık yatay boyutları Google Earth üzerinden yapılan ölçümler kullanılarak belirlenmiştir.
+## 📍 Çalışma alanı
 
 | Özellik | Değer |
 |---|---|
-| Bina genişliği | 20,58 m |
-| Bina uzunluğu | 31,30 m |
-| Kat sayısı | 6 kat (model kabulü) |
-| Kat yüksekliği | 3,50 m (varsayım) |
-| Toplam bina yüksekliği | 21,00 m (tahmini) |
+| Bina | İMÜ Kuzey Kampüs K Blok |
+| Konum | 40,995997° K, 29,065936° D |
+| Bölümler | Ana çatı 15 m · arka bölümler 18 m ve 21 m · ön kademeler 6 m ve 3 m |
+| Cephe yönleri | Kuzeydoğu 25,6° · Güneydoğu 113,8° · Güneybatı 203,0° · Kuzeybatı 295,6° |
+| Komşu yapılar | 5 bina (yükseklik 4–9 m) |
 
-**Google Earth üzerinden ölçülen bina kenarları:**
+Bina ve komşu yapıların sınırları Google Earth üzerinde çizilmiş ve KML dosyaları olarak depoda yer almaktadır.
 
-| Kenar | Ölçülen uzunluk | Kenar doğrultusu |
-|---|---|---|
-| Üst kenar | 20,58 m | 113,81° |
-| Sağ kenar | 31,30 m | 204,79° |
-| Alt kenar | 18,85 m | 111,95° |
-| Sol kenar | 31,98 m | 201,12° |
+---
 
-**Not:** Bina yüksekliği doğrudan ölçülmemiştir. Altı kat ve kat başına 3,50 metre kabul edilerek yaklaşık 21 metre hesaplanmıştır. Mevcut 3B gösterimde bina, dikdörtgen ana gövdeyle temsil edilmektedir. Gerçek binanın kademeli bölümleri, girinti ve çıkıntıları ile kavisli cephesi henüz ayrıntılı olarak modellenmemiştir.
+## 🧭 Uygulamanın kademeleri
 
-## 🏢 K Blok Cephe Yönleri ve Azimut Açıları
+Proje, Streamlit ile geliştirilmiş etkileşimli bir uygulamadır (`app.py`). Uygulama altı sekmeden oluşur:
 
-K Blok binasının cephe yönleri, Google Earth üzerinden yapılan uydu görüntüsü incelemeleri ve bina kenarlarının doğrultu ölçümleri esas alınarak belirlenmiştir.
+| Sekme | İçerik |
+|---|---|
+| ☀️ 1. Kademe – Güneş Açıları | Deklinasyon, saat açısı, zenit, yükseklik, azimut ve dört cepheye geliş açıları (Duffie & Beckman bağıntıları, pvlib ile kontrol) |
+| 📊 2. Kademe – Işınım Karşılaştırması | Cephelere gelen doğrudan, yayılı ve yansıyan ışınım; PVGIS 5.3 ile karşılaştırma |
+| 🌳 3. Kademe – Gölge Analizi | K Blok ve komşu binaların gölgeleri; dört mevsimden örnek günler için saatlik gölge görselleri |
+| 📉 3. Kademe – Detaylı Gölge ve Enerji Kaybı | Gölgeli ve gölgesiz cephe ışınımı ile pencere güneş kazancı (12 temsili gün, 2023) |
+| 🏢 4. Kademe – Çatı GES Analizi | Panel seçimi, yön ve eğim analizi, itfaiye kenar boşluğu, panel yerleşimi, yıllık üretim ve gölge kaybı |
+| ⚡ 5. Kademe – nSEB Analizi | Derece-gün, ısı kayıp katsayısı, PV ile karşılama, CO₂ ve geri ödeme, BEP Yönetmeliği Madde 23 değerlendirmesi, öneriler |
 
-Cephelerin dışa bakan normal doğrultuları, ölçülen kenar doğrultularına 90° eklenerek veya çıkarılarak yaklaşık olarak hesaplanmıştır.
+---
 
-Cephe azimut açıları coğrafi kuzey referans alınarak saat yönünde 0°–360° arasında tanımlanmıştır.
+## 📊 Ana sonuçlar
 
-| Cephe | Yön | Azimut açısı |
-|---|---|---|
-| 1. Cephe | Kuzey-kuzeydoğuya bakan cephe | 23,81° |
-| 2. Cephe | Doğu-güneydoğuya bakan cephe | 114,79° |
-| 3. Cephe | Güney-güneybatıya bakan cephe | 201,95° |
-| 4. Cephe | Batı-kuzeybatıya bakan cephe | 291,12° |
+| Konu | Sonuç |
+|---|---|
+| Gölgenin cephe ışınımına etkisi | Yıllık %1,40 azalma |
+| Gölgenin pencere güneş kazancına etkisi | Yıllık %0,87 azalma |
+| Çatı PV | 79 panel · 33,97 kWp · 203° yön · 35° eğim |
+| Yıllık PV üretimi | 46.230 kWh (gölgesiz) → 46.135 kWh (gölgeli), kayıp %0,21 |
+| İtfaiye kenar boşluğu (1,20 m) | Panel sayısı 111 → 79 (%29 azalma) |
+| Kabuk yenilemesi | Isı ihtiyacı 189.265 → 159.515 kWh/yıl (%15,7 azalma) |
+| CO₂ (kabuk + PV) | 33,8 → 7,1 ton/yıl (yaklaşık %79 azalma) |
+| PV geri ödeme süresi | Yaklaşık 4,9 yıl |
+| nSEB – yenilenebilir payı | %75,2 (şart: en az %10) |
 
-### 1. Kuzeydoğu Cephesi – 23,81°
+Varsayımlar ve sınırlılıklar raporun 8. bölümünde ayrıntılı olarak verilmiştir.
 
-Bu cephe, coğrafi kuzey yönünden saat yönünde 23,81° doğuya dönüktür.
+---
 
-Kuzey ile kuzeydoğu arasında yer almakta olup kuzey yönüne daha yakındır.
+## ▶️ Uygulamayı çalıştırma
 
-### 2. Güneydoğu Cephesi – 114,79°
+```bash
+pip install streamlit pandas pvlib shapely plotly altair requests
+streamlit run app.py
+```
 
-Bu cephe, coğrafi kuzey yönünden saat yönünde 114,79° açısına sahiptir.
+Uygulama PVGIS 5.3 verisini internet üzerinden çektiği için çalışırken internet bağlantısı gereklidir.
 
-Doğu yönünden güneye doğru 24,79° dönüktür.
+---
 
-### 3. Güneybatı Cephesi – 201,95°
+## 📁 Dosyalar
 
-Bu cephe, coğrafi kuzey yönünden saat yönünde 201,95° açısına sahiptir.
+| Dosya | Açıklama |
+|---|---|
+| `app.py` | Streamlit uygulaması (tüm kademeler) |
+| `KBlok_Tum_Binalar_TAM.kml` | K Blok ve komşu binaların sınırları |
+| `KBlok_18m_Panel_Alani.kml`, `KBlok_21m_Bakim_Alani.kml` | Arka bölüm çatı alanları |
+| `01_…kml` – `10_…kml` | KML çiziminin ara adımları |
+| `CES507_K_Blok_Gunes_Analizi_Final_Raporu.pdf` | Final raporu |
+| `CES507_1_Asama_Raporu.pdf` | 1. aşama raporu |
+| `*.pptx` | Ara sunumlar |
 
-Güney yönünden batıya doğru 21,95° dönüktür.
+---
 
-### 4. Kuzeybatı Cephesi – 291,12°
+## 🛠️ Kullanılan araçlar
 
-Bu cephe, coğrafi kuzey yönünden saat yönünde 291,12° açısına sahiptir.
+- **Python** ve **Streamlit**
+- **pvlib** (PVGIS verisi ve kontrol), **pandas**, **Shapely** (geometri), **Plotly** ve **Altair** (grafikler), **requests** (PVGIS API)
+- **Google Earth** (bina sınırları), **Visual Studio Code**
+- **Claude** (yapay zekâ destekli kodlama; kullanım raporda beyan edilmiştir)
 
-Batı yönünden kuzeye doğru 21,12° dönüktür.
+---
 
-**Not:** Cephe adları genel yön gruplarını ifade etmektedir. Sayısal hesaplamalarda Google Earth ölçümlerinden türetilen yaklaşık azimut açıları kullanılmaktadır. Bunlar mimari projeden alınmış kesin cephe yönleri değildir.
+## 📚 Başlıca kaynaklar
 
-## 📐 Güneş Geometrisi Hesaplama Yöntemi
+- Duffie, J. A., Beckman, W. A. ve Blair, N. (2020). *Solar Engineering of Thermal Processes, Photovoltaics and Wind* (5. baskı). Wiley.
+- Avrupa Komisyonu JRC. *PVGIS 5.3*. https://re.jrc.ec.europa.eu/pvg_tools/
+- Holmgren, W. F., Hansen, C. W. ve Mikofski, M. A. (2018). pvlib python. *Journal of Open Source Software*, 3(29), 884.
+- TS 825:2008 ve TS 825:2024 Binalarda Isı Yalıtım Kuralları.
+- Binalarda Enerji Performansı Yönetmeliği, Madde 23 · Bina Yangın Yönetmeliği, Madde 68.
 
-Saatlik güneş geometrisi hesaplamalarında, *Solar Engineering of Thermal Processes, Photovoltaics and Wind* kitabında yer alan güneş geometrisi bağıntıları esas alınmıştır.
-
-Seçilen tarih ve coğrafi konuma bağlı olarak güneşin deklinasyon, saat, zenit, yükseklik ve azimut açıları hesaplanmıştır.
-
-Kendi hesaplama yöntemimizde güneş azimut açısı güney referanslı olarak tanımlanmıştır:
-
-- Güney: 0°
-- Doğu: −90°
-- Batı: +90°
-
-pvlib karşılaştırmalarında ise kullanılan açı referansları arasında gerekli matematiksel dönüşümler uygulanmıştır.
-
-Hesaplanan saatlik güneş konumu sonuçları pvlib verileriyle karşılaştırılabilecek şekilde tablolaştırılmıştır.
-
-## ☀️ Cephelere Güneş Geliş Açısı Analizi
-
-K Blok binasının dört ana cephesi için güneş ışınlarının geliş açıları hesaplanmaktadır.
-
-Bina cepheleri düşey yüzeyler olarak değerlendirilmiş ve yüzey eğim açıları **90°** kabul edilmiştir.
-
-Her cephe için hesaplamalarda şu bilgiler kullanılmaktadır:
-
-- Güneşin saatlik yükseklik açısı
-- Güneşin saatlik azimut açısı
-- Cephenin azimut açısı
-- Cephenin yüzey eğim açısı
-
-Düşey yüzeyler için kullanılan bağıntı:
-
-**cos(θ) = cos(α) × cos(A_güneş − A_cephe)**
-
-Her saat için elde edilen geliş açıları pvlib AOI hesaplamalarıyla karşılaştırılmaktadır.
-
-Karşılaştırma tablolarında her cephe için üç değer yan yana gösterilmektedir:
-
-1. Kendi hesaplamamızla bulunan geliş açısı
-2. pvlib ile hesaplanan geliş açısı
-3. İki hesaplama arasındaki mutlak açısal fark
-
-Güneşin ufkun altında bulunduğu gece saatleri, saatlik sonuç tablolarında korunmaktadır. Ancak bu saatlerde cephe geliş açısı alanları boş bırakılmaktadır.
-
-90°'den büyük geliş açıları, güneşin ilgili cephenin arka tarafında bulunduğunu ifade etmektedir.
-
-**Not:** Yeni K Blok koordinatları ve cephe yönleri yazılıma aktarılmıştır. Yeni bina için pvlib karşılaştırma sonuçlarının sayısal kontrolü henüz tamamlanmamıştır. Önceki binaya ait örnek karşılaştırma değerleri kullanılmamaktadır.
-
-## 📊 Analiz Paneli ve Sonuçların Dışa Aktarılması
-
-Geliştirilen analiz paneli üzerinden kullanıcılar:
-
-- Binanın coğrafi koordinatlarını belirleyebilir.
-- İstenilen tarih aralığını seçebilir.
-- Saatlik güneş konumu hesaplamalarını gerçekleştirebilir.
-- Kendi hesaplamaları ile pvlib sonuçlarını karşılaştırabilir.
-- Dört cephenin geliş açılarını inceleyebilir.
-- İki hesaplama yöntemi arasındaki farkları değerlendirebilir.
-- Sonuçları tablo ve grafikler üzerinden görüntüleyebilir.
-- Cephe analizi sonuçlarını Excel formatında indirebilir.
-- Yaklaşık bina ölçüleriyle oluşturulan 3B güneş konumu simülasyonunu görüntüleyebilir.
-
-Mevcut 3B gösterim, ayrıntılı bina ve çevre yapı gölgeleme modeli değildir.
-
-## 📋 Sonraki Aşamalar
-
-Projenin devamında aşağıdaki çalışmaların gerçekleştirilmesi planlanmaktadır:
-
-- Yeni K Blok koordinatlarıyla saatlik güneş açısı sonuçlarının kontrol edilmesi
-- PVGIS üzerinden saatlik güneş ışınımı verilerinin analizi
-- K Blok ve çevresindeki yapıların gölgeleme analizi
-- Dört mevsimden örnek günler için saatlik gölge görsellerinin hazırlanması
-- Gölgeli ve gölgesiz cephe güneş kazançlarının karşılaştırılması
-- Çatı üzeri güneş enerjisi üretim potansiyelinin değerlendirilmesi
-- Enerji ve CO₂ azaltım analizleri
-- Ekonomik geri ödeme süresinin hesaplanması
-
-## 📚 Kaynakça
-
-Duffie, J. A., Beckman, W. A. ve Blair, N. (2020). *Solar Engineering of Thermal Processes, Photovoltaics and Wind* (5. baskı). Wiley.
+Tam kaynak listesi final raporunda yer almaktadır.
